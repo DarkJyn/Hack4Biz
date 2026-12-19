@@ -1,0 +1,13 @@
+name: TrueNet CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r requirements.txt playwright && python -m playwright install --with-deps chromium
+      # Dữ liệu cuộc thi không nằm trong repo: đặt gói dataset vào secrets/artifact rồi giải nén vào data/dataset
+      - run: test -f data/dataset/data/sales_orders.csv || (echo "Thiếu dataset" && exit 1)
+      - run: ./scripts/e2e.sh

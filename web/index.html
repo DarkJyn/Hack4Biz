@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueNet bảo toàn doanh thu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="top"><div class="w">
+  <div class="brand"><i aria-hidden="true"></i>TrueNet <span class="small">bảo toàn doanh thu</span></div>
+  <span id="who" class="small"></span>
+  <button id="logout" hidden>Đổi người dùng</button>
+</div></header>
+
+<section id="login" class="band" hidden><div class="w">
+  <h1 class="lt">Đăng nhập (giả lập)</h1>
+  <p class="small">Mỗi người dùng chỉ thấy đúng phạm vi dữ liệu của vai trò mình. Quyền được kiểm ở máy chủ, không phải ở giao diện.</p>
+  <div id="personas" class="pgrid"></div>
+  <div class="row" style="margin-top:14px"><select id="other" aria-label="Cửa hàng khác"></select><select id="otherRole" aria-label="Vai trò"><option value="owner">Chủ cửa hàng</option><option value="chief">Kế toán trưởng</option><option value="acct">Kế toán</option><option value="ops">Vận hành</option></select><button id="otherGo">Đăng nhập cửa hàng khác</button></div>
+</div></section>
+
+<main id="merchant" hidden>
+<section class="hero"><div class="w">
+  <div class="small ink">Dữ liệu sandbox của đề thi, chốt cuối ngày <span id="asof"></span>. Tên người mua đã được che.</div>
+  <h1 id="h-title"></h1><p class="sub" id="h-sub"></p>
+  <div class="kpis" id="kpis"></div>
+  <div><div class="small ink" style="margin-bottom:6px">Bốn tình huống trình diễn</div><div class="chips" id="demos"></div></div>
+</div></section>
+
+<section class="band"><div class="w">
+  <div class="head"><div><h2>Đồng hồ tiền: đơn nào đã trễ, đơn nào chỉ đang về</h2>
+  <p>Mỗi chấm là một khoản đang mở, đặt tại ngày hết ân hạn theo hợp đồng và lịch làm việc. Bên trái vạch chốt là tiền đã trễ cần hành động; bên phải là tiền đang về, không đòi, không báo mất.</p></div></div>
+  <div class="clock" id="clock"></div>
+</div></section>
+
+<section class="band" id="queue-band"><div class="w">
+  <div class="head"><div><h2>Hàng đợi hành động, tiền của khách xếp trước</h2>
+  <p>P0 tiền của khách · P1 tiền có rủi ro · P2 tiền chưa gắn đơn · P3 chỉ sửa sổ · P4 đang về. Bấm một dòng để mở hồ sơ.</p></div>
+  <div class="filters" id="filters"></div></div>
+  <div class="scroll"><table class="stack" id="queue"><thead><tr><th>Ưu tiên</th><th>Đơn</th><th>Nguyên nhân</th><th>Số tiền lệch</th><th>Đội nhận</th><th>Trạng thái đề xuất</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" id="case-band"><div class="w">
+  <div class="head"><div><h2 id="c-title">Hồ sơ đơn</h2><p id="c-sub">Chọn một đơn trong hàng đợi hoặc một tình huống trình diễn.</p></div></div>
+  <div class="case" id="case"></div>
+</div></section>
+
+<section class="band"><div class="w">
+  <div class="head"><div><h2>Kênh thu tiền: giữ, đổi hay thêm</h2><p>Phí hiệu dụng tính từ dòng quyết toán thực tế của cửa hàng. Phương án VPBank luôn nêu cạnh lựa chọn hàng đầu, xếp hạng trung thực; phí không có nguồn công khai được ghi là giả định.</p></div></div>
+  <div class="rails" id="rails"></div>
+</div></section>
+
+<section class="band" id="pass-band"><div class="w">
+  <div class="head"><div><h2>Hộ chiếu doanh thu: tiền vào tài khoản chưa chắc là doanh thu</h2><p>Chỉ tiền bán hàng đã khớp đơn, payout và sao kê mới được tính. Góp vốn, lãi và đơn còn tranh chấp bị loại. VPBank chỉ thấy khi chủ cửa hàng đồng ý.</p></div></div>
+  <div class="pass" id="pass"></div>
+</div></section>
+</main>
+
+<main id="bank" hidden>
+<section class="band"><div class="w">
+  <div class="head"><div><h2 id="b-title">Danh mục cửa hàng</h2><p id="b-sub">Góc nhìn RM: chỉ số tổng hợp, không có dữ liệu người mua. Hộ chiếu doanh thu chỉ mở khi cửa hàng đã đồng ý.</p></div></div>
+  <div class="kpis gray" id="b-kpis"></div>
+  <div class="scroll" style="margin-top:18px"><table class="stack" id="pf"><thead><tr><th>Cửa hàng</th><th>Loại</th><th>Ngân hàng</th><th>Ngoại lệ</th><th>Đang thiếu</th><th>Tiền khách</th><th>COD trễ</th><th>AML</th><th>Đồng ý</th><th>Cơ hội cho VPBank</th></tr></thead><tbody></tbody></table></div>
+  <div id="b-detail" style="margin-top:22px"></div>
+</div></section>
+</main>
+
+<main id="disputes" hidden>
+<section class="band"><div class="w"><div class="head"><div><h2>Hồ sơ tranh chấp thẻ chờ VPBank</h2><p>Bước "bank" chỉ mở khi cửa hàng đã duyệt đủ cấp. VPBank là ngân hàng thanh toán thẻ nên trực tiếp xử lý phần tranh chấp.</p></div></div>
+<div class="scroll"><table class="stack" id="dp"><thead><tr><th>Đơn</th><th>Cửa hàng</th><th>Số tiền</th><th>Trạng thái</th><th>Người lập / duyệt</th><th></th></tr></thead><tbody></tbody></table></div>
+<div id="dp-case" style="margin-top:18px"></div></div></section>
+</main>
+
+<main id="admin" hidden>
+<section class="band"><div class="w"><div class="head"><div><h2>Vận hành nền tảng</h2><p>Chạy lại toàn bộ pipeline trên dữ liệu và xem hộp thư đối tác giả lập (gói chứng từ do con người nộp sau khi đủ duyệt).</p></div><button class="pri" id="rerun">Chạy lại pipeline</button></div>
+<div id="runinfo" class="card"></div><h3 style="margin:22px 0 10px">Hộp thư đối tác (giả lập)</h3><div id="inbox"></div></div></section>
+</main>
+
+<footer><div class="w">TrueNet: mọi số tiền và ngày do engine tất định tính theo hợp đồng và Phụ lục A; AI chỉ giải thích và soạn thảo, mọi câu trả lời qua bộ kiểm chứng. TrueNet không bao giờ tự hoàn tiền, gửi khiếu nại hay ghi sổ. Phí VPBank lấy từ nguồn công khai có ngày hoặc ghi rõ là giả định.</div></footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+# TrueNet: trợ lý AI bảo toàn doanh thu cho cửa hàng (VPBank Hack4Biz, vòng 2, chủ đề 2)
+
+> **Không đoán, chứng minh.** Với từng đồng tiền, TrueNet chỉ ra: tiền đang ở đâu, khi nào phải về, và bằng chứng nào chứng minh. AI chỉ được nói những gì engine đã kiểm chứng. Đơn nào chưa đến hạn thì hệ thống nói rõ: **không làm gì cả**.
+
+MVP chạy từ đầu đến cuối trên toàn bộ 2.400 đơn:
+1. Ingest dữ liệu.
+2. **Forecast**: net theo hợp đồng và ngày payout theo Phụ lục A.
+3. **Evaluate**: khớp đơn, payment, payout, sao kê và sổ; gắn 1 trong 22 mã nguyên nhân; tính số lệch.
+4. **Recommend**: hành động, đội nhận, luồng duyệt, khuyến nghị kênh kèm phương án VPBank.
+5. **Phê duyệt maker-checker** và nhật ký kiểm toán.
+6. **Đồng ý của chủ cửa hàng** trước khi dùng doanh thu đã xác minh.
+7. **Analyze**: hồ sơ cho RM.
+
+## 1. Cài đặt và chạy
+
+Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet sau khi cài thư viện.
+
+| Hệ điều hành | Lệnh |
+|---|---|
+| Windows | `.\run.ps1` (tự tạo venv, cài thư viện, giải nén `*dataset*.zip` ở thư mục cha nếu cần) |
+| macOS/Linux | `./run.sh` |
+| Thủ công | `pip install -r requirements.txt`, giải nén dataset vào `data/dataset`, rồi `uvicorn app.main:app --port 8000` |
+| Docker | `docker build -t truenet .` rồi `docker run -p 8000:8000 -v <thư mục ai-merchant-revenue-assurance>:/app/data/dataset truenet` |
+
+- Mở http://localhost:8000. Lần chạy đầu mất khoảng 20 giây để chạy pipeline trên 2.400 đơn; kết quả lưu ở `data/truenet.db`.
+- Swagger: http://localhost:8000/docs.
+- **AI thật (tùy chọn)**: đặt `ANTHROPIC_API_KEY`. Nếu không có key, hệ thống dùng *narrator tất định*. Cả hai cách đều đi qua cùng một bộ kiểm chứng.
+- Biến môi trường:
+  - `TRUENET_DATASET`: đường dẫn dataset;
+  - `TRUENET_DB`: file SQLite;
+  - `TRUENET_MODEL`: model Claude;
+  - `TRUENET_LLM=off`: tắt AI.
+
+## 2. Cấu trúc
+```
+app/engine/core.py   lõi tất định: lịch làm việc, hợp đồng theo ngày hiệu lực, forecast, thác khớp, 22 mã, số lệch, ưu tiên, kênh
+app/service.py       chạy pipeline, che PII, đóng gói bằng chứng, lưu SQLite, sinh đề xuất 'suggested'
+app/agent.py         LLM/narrator + guard_input + verify() 6 kiểm tra (prompt trích nguyên văn ở docs/PROMPTS.md)
+app/workflow.py      state machine đề xuất, maker-checker, hộp thư đối tác giả lập
+app/security.py      persona giả lập, vai trò, cô lập tenant phía server
+app/main.py          FastAPI (docs/API.md, docs/openapi.json)
+web/                 giao diện (HTML/CSS/JS thuần, không cần build)
+tests/               unit + API (pytest), e2e (Playwright)
+docs/                PLAN.md, API.md, PROMPTS.md, openapi.json
+```
+
+## 3. Giả định chính (quyết định diễn giải)
+| Chủ đề | Quyết định | Lý do |
+|---|---|---|
+| Capture thành công | Chỉ `success` và `collected_by_carrier`; `partial`, `held`, `pending` không có net hay ngày chính thức | Tái lập 50/50 đơn luyện tập |
+| Payment `held` | Có mốc nội bộ để đánh giá PROVIDER_HOLD, không xuất thành ngày chính thức | Mã hold yêu cầu "đã quá ân hạn" |
+| Tuyến thẻ | Chọn theo phí thực thu; không khớp biểu nào thì dùng nội địa, net để trống kèm giả định | Phụ lục A |
+| COD | Tính từ thời điểm đặt đơn, 7 ngày làm việc, vẫn áp giờ chốt 17h; số cần truy là net sau phí hãng | Phụ lục A |
+| 150 bps của hộ kinh doanh trên sàn | Là điều khoản hợp đồng giả lập, **không phải thuế** | Đề ghi rõ |
+| Chuyển khoản không có mã đơn | Chấm điểm: số tiền +0,5, khoảng 0–3 ngày +0,25, tên khớp +0,25. Từ 0,75 trở lên tự khớp, từ 0,5 đến dưới 0,75 chờ người xác nhận | Không thu khách lần hai |
+| Két tiền mặt thiếu | Gán cho đơn tiền mặt lớn nhất trong ngày | Quy ước của bộ dữ liệu |
+| Payment gắn nhầm | Tin `provider_order_ref` | FOR_TEAMS.md |
+| Dòng sao kê không gắn payout | Phân loại theo **bằng chứng**, không theo tiền tố mã hay chữ mô tả: đối tác là chính chủ tài khoản → góp vốn (AML); đối tác là ngân hàng của cửa hàng → lãi (+) hoặc phí (−); nhà cung cấp thanh toán ghi nợ → chargeback; khoản có khác → chuyển khoản chưa gắn đơn | Đề không cho điểm luật dựa vào chữ mô tả hay định danh |
+| Nối chargeback về đơn | Mã đơn kênh trong tham chiếu tranh chấp, **chỉ chấp nhận khi** cùng cửa hàng, cùng nhà cung cấp đã thu tiền đơn đó, và số bị trừ ≥ giá trị đơn | Tham chiếu là bằng chứng đối soát, có kiểm chéo |
+| Phí hiệu dụng của kênh | Chỉ tính trên đơn không có lỗi tiền | Tránh khuyên đổi kênh chỉ vì một giao dịch trùng |
+| Phí VPBank | MerchantQR 0% / 0,3% đến 26/11/2026 (công bố 04/09/2026); sau đó **giả định** 0,5% / 0,7% theo biểu QR Nam A Bank–VNPAY (15/06/2026). NEO Accept: miễn phí, hạn mức 100 triệu/tháng (23/03/2026). POS: **giả định** 0,5–1,8% (biểu SoftPOS Techcombank 01/03/2025) | Không dùng phí sandbox cho VPBank |
+
+**Quy tắc phê duyệt (ép ở server, xem docs/API.md):**
+- Cần người duyệt thứ hai khi số tiền > 1.000.000đ hoặc có thay đổi sổ (gồm cả điều chỉnh giảm giá của PARTIAL_PAYMENT).
+- Người duyệt phải khác người lập và khác người đã duyệt trước.
+- Khi khoản cần cấp 2, chủ cửa hàng chỉ duyệt cấp 2, không lập đề xuất.
+- Chỉ người đủ quyền duyệt bước đang chờ mới được từ chối, và phải có lý do.
+- Mọi chuyển trạng thái là compare-and-set, nên thao tác đồng thời không vượt qua được maker-checker và không nộp claim hai lần.
+
+**Hạn chế:**
+- Đăng nhập là persona giả lập; đối tác là hộp thư giả lập.
+- Ngày chốt cố định 02/12/2026.
+- Mỗi đơn có một mã nguyên nhân chính.
+- Bộ dữ liệu không có nhãn, nên độ chính xác của 22 mã được kiểm bằng logic và bằng chứng, không có đáp án để so.
+
+## 4. Testing
+
+```bash
+pip install -r requirements.txt
+python -m pytest tests/test_engine.py tests/test_api.py -q
+# E2E: chạy server trước, rồi:
+pip install playwright && playwright install chromium
+python -m pytest tests/e2e -q
+```
+**Chạy toàn bộ luồng tự động bằng một lệnh**: `./scripts/e2e.sh` (Windows: `.\scripts\e2e.ps1`). Script dựng 3 server với DB mới rồi chạy lần lượt: unit/API → e2e trình duyệt → test tấn công vòng 1 → QA vòng 2 → tổng kết pipeline.
+
+Kết quả: **100 test đều đạt**: 27 unit/API, 5 e2e, 31 tấn công vòng 1, 37 QA vòng 2. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
+
+```bash
+# Test tấn công (do agent QA độc lập viết; thay đổi dữ liệu nên dùng DB riêng):
+TRUENET_DB=/tmp/qa.db TRUENET_LLM=off uvicorn app.main:app --port 8101 &
+TRUENET_URL=http://localhost:8101 python -m pytest tests/test_adversarial.py -q
+```
+
+### 4.1 Bốn tình huống trình diễn
+
+**1. Tiền có rủi ro: ORD-00047 (MCH-018)**
+- *Bản ghi dùng:* PAY-000045 (`collected_by_carrier`, 436.000đ), SHP-000003 (J&T, `pending`), CTR-0211 (hợp đồng COD của J&T: 150 bps + 11.000đ, SLA 7 ngày làm việc, giờ chốt 17h), JNL-00047 (AR treo 418.460đ).
+- *Phương pháp:* đặt đơn 02/09 là ngày lễ, nên ngày gốc là 03/09; cộng 7 ngày làm việc ra hạn 14/09; ân hạn đến 15/09. Không có payout và không có báo có.
+- *Kết luận:* **COD_NOT_REMITTED**, số lệch **+418.460đ** (= 436.000 − 17.540, net sau phí hãng), trễ 56 ngày làm việc.
+- *Hành động:* carrier_ops yêu cầu hãng gửi bảng kê và nộp tiền. Dưới 1 triệu và không sửa sổ nên cần **1 người duyệt**. Sau khi duyệt, nhân viên vận hành (con người) nộp hồ sơ vào hộp thư hãng giả lập.
+- *Vì sao đúng:* đúng Phụ lục A (ngày lễ, giờ chốt, ân hạn) và đúng quy định "COD claims pursue the net after the carrier fee".
+
+**2. Tiền của khách: ORD-00373 (MCH-011)**
+- *Bản ghi dùng:* PAY-000368 và PAY-000369, hai lần thành công 931.000đ cách nhau 3 phút, cùng mã cổng WEB00000297; STL-00203 quyết toán cả hai (4 dòng); BNK-000512 báo có 1.845.614đ; sổ chỉ ghi một lần.
+- *Kết luận:* **DUPLICATE_CAPTURE**, số lệch **−922.807đ**. Cửa hàng đang giữ tiền của khách, nên xếp P0, đầu hàng đợi.
+- *Hành động:* hoàn hoặc void một giao dịch. Vì có thay đổi sổ, cần **2 người duyệt**: vận hành lập, kế toán trưởng duyệt cấp 1, chủ cửa hàng duyệt cấp 2. Máy chủ chặn tự duyệt và chặn chủ duyệt cấp 1. Kế toán ghi nhận "đã thực hiện ngoài hệ thống"; TrueNet không tự hoàn tiền.
+
+**3. Không mất, không đòi: ORD-02186 (MCH-018)**
+- *Bản ghi dùng:* đơn COD GHTK đặt thứ Bảy 21/11 lúc 18:58; PAY-002183 `collected_by_carrier`; SHP-000136 `pending`.
+- *Phương pháp:* thứ Bảy và sau 17h, nên ngày gốc là thứ Hai 23/11; cộng 7 ngày làm việc ra **hạn 02/12**; chỉ coi là quá hạn sau 03/12.
+- *Kết luận:* **IN_TRANSIT**, số lệch 0. **Không có đề xuất, không cần duyệt, không gửi claim, không ghi thất thoát.** Đặt mốc kiểm tra lại sau 03/12.
+
+**4. Tình huống tự chọn: doanh thu thật ≠ tiền vào tài khoản (MCH-018)**
+- *Bản ghi dùng:* BNK-000865, **80.000.000đ "BO SUNG VON LUU DONG"**.
+- *Phương pháp:* phân loại mọi dòng sao kê không nối được với payout: lãi tiền gửi, phí tài khoản, **góp vốn (tín hiệu AML)**, chargeback, chuyển khoản chưa gắn đơn.
+- *Kết luận:* doanh thu đã xác minh là **10.193.952đ (46 đơn)**. Nếu cộng nhầm khoản góp vốn, con số sẽ bị thổi phồng gần 9 lần.
+- *Hành động:* RM VPBank **không xem được** hộ chiếu doanh thu cho đến khi **chủ cửa hàng đồng ý** (có tên, mục đích, thời điểm). Mỗi lần ngân hàng xem đều ghi nhật ký. Thu hồi đồng ý thì bị khóa lại ngay.
+
+### 4.2 Hai góc nhìn cửa hàng
+| | MCH-018 Organic Góc Bếp | MCH-011 Denim Dust Studio |
+|---|---|---|
+| Đang thiếu | 1.853.890đ (7 khoản) | 1.838.585đ (3 khoản) |
+| Tiền của khách phải trả lại | 0đ | 1.720.047đ (trùng tiền + đơn hủy chưa hoàn) |
+| Đang về, không làm gì | 6 khoản · 1.511.869đ | 5 khoản · 3.614.346đ |
+| Khớp hoàn toàn (trên đơn đã đến hạn) | 84,9% | 85,2% |
+| Kênh: quyết định dựa trên bằng chứng | COD: **nên đổi** (2 đơn quá hạn chưa nộp, 1.161.970đ) sang trả trước bằng QR động. MoMo/ZaloPay ≥ 1%: **nên đổi** sang VietQR (0 bps theo hợp đồng hiện có). Thẻ, VietQR, VNPAY, chuyển khoản, tiền mặt: **giữ** | COD: **nên đổi** (1 đơn quá hạn, 1.723.585đ). MoMo/ZaloPay: **nên đổi** sang VietQR trên trang thanh toán web. Shopee/TikTok: **giữ**, chỉ đối soát khấu trừ. Thẻ, VNPAY, VietQR, chuyển khoản: **giữ** |
+| Phương án VPBank (so sánh có số VND) | COD → MerchantQR: chi phí trên doanh số kỳ 211.761đ so với 11.870đ (**theo giả định** 0,5%). Thẻ tại quầy → POS/SmartPOS; thẻ web → EcomPay. Mỗi dòng ghi rõ điều kiện để VPBank tốt hơn và có link nguồn (docs/SOURCES.md) | Sàn: không có dịch vụ VPBank thay thế. Thẻ, ví web → EcomPay (giả định 0,8%/2,5%). VietQR → MerchantQR xếp #2: tiền về nhanh hơn nhưng phí giả định cao hơn mức 0 bps hiện tại |
+
+### 4.3 Edge case đã có test
+| Edge case | Test |
+|---|---|
+| Ngày lễ 02/09, cuối tuần, sau giờ chốt | `test_calendar_holiday_and_weekend`, `test_02186_dates` |
+| `partial`, `held`, tuyến thẻ không xác định có net/ngày để trống | `test_practice_set_50_of_50` |
+| Tiền đang về không bao giờ là lỗ; ca chỉ sai sổ có số lệch 0 | `test_money_in_transit_never_a_loss`, `test_accounting_only_cases_have_zero_exposure` |
+| Cô lập tenant (cửa hàng khác, RM xem đơn) | `test_tenant_isolation`, `test_isolation_in_ui` |
+| Maker-checker: tự duyệt, sai cấp, sai đội, trùng người | `test_maker_checker_single_approver_claim`, `test_two_approvers_for_refund` |
+| Chargeback cần bước VPBank | `test_chargeback_needs_bank_step` |
+| Từ chối phải có lý do | `test_reject_requires_reason` |
+| AI bịa số hoặc mã, bị injection, tự nhận đã thực thi, lộ PII, API lỗi | `test_verifier_blocks_bad_llm_outputs`, `test_injection_flagged` |
+| Không có endpoint thực thi tiền hay sổ | `test_agent_has_no_write_path` |
+| Đồng ý: cấp, xem, thu hồi | `test_consent_gates_passport`, `test_passport_requires_consent` |
+| PII người mua không xuất hiện trong API | `test_no_buyer_pii_in_responses` |
+
+## 5. Đánh giá độc lập bằng agent (xem docs/EVALUATION.md)
+| Agent | Phạm vi | Kết quả |
+|---|---|---|
+| Kiểm chứng số liệu | Viết lại Phụ lục A từ đầu, **không đọc code engine**, so trên 2.400 đơn | Net và ngày payout khớp 2.400/2.400; 21 mã ngoại lệ và IN_TRANSIT khớp 100%; dấu số lệch đúng ở mọi dòng |
+| Kiểm toán theo đề | Ma trận truy vết 51 yêu cầu, kiểm tay 6 đơn | Lõi MVP đạt; đã sửa: hợp đồng COD theo đúng hãng (CTR-0211), phí hiệu dụng theo hợp đồng khi chưa có mẫu, match rate trên đơn đã đến hạn, so sánh VPBank có số VND kèm nguồn, audit gắn mã bản ghi, khớp chuyển khoản không phụ thuộc thứ tự dòng, ý kiến thứ hai của AI |
+| QA tấn công, vòng 1 | 15 phát hiện, gồm 1 critical và 4 high (race condition, RM dựng lại doanh thu khi chưa đồng ý, lỗ hổng verifier) | **Đã sửa cả 15**; 31 test tấn công đều đạt |
+| QA tấn công, vòng 2 | Kiểm lại vòng 1, khoảng 14.400 yêu cầu đồng thời, fuzz verifier; 9 phát hiện mới | **Đã sửa cả 9**; 37 test đều đạt; stress 0 vi phạm. Chi tiết và rủi ro còn lại: docs/EVALUATION.md |
+
+## 6. Kết quả toàn bộ 2.400 đơn
+- 367 ngoại lệ; 219 khoản đang về đúng hạn (không phải ngoại lệ).
+- Cửa hàng đang thiếu 62.569.719đ; đang giữ 17.436.254đ tiền của khách.
+- Đủ 22 mã nguyên nhân. Chi tiết theo mã: `GET /api/runs/latest` hoặc màn hình Quản trị.

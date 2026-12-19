@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+pandas>=2.2,<3
+httpx>=0.27
+pytest>=8
+requests>=2.31     # test hồi quy QA
+anthropic>=0.40      # tùy chọn: chỉ cần khi đặt ANTHROPIC_API_KEY

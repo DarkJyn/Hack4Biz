@@ -1,0 +1,273 @@
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const vnd = n => n == null ? '—' : (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('vi-VN') + 'đ';
+const d2 = s => s ? s.slice(8,10) + '/' + s.slice(5,7) : '—';
+const NAME = {NONE:'Khớp',IN_TRANSIT:'Đang về, trong hạn',FEE_NOT_ACCRUED:'Chưa hạch toán phí cổng',FEE_OVERCHARGE:'Phí cao hơn hợp đồng',STALE_FEE_SCHEDULE:'Sổ dùng biểu phí MoMo cũ',SETTLEMENT_LATE:'Payout quá hạn',REFUND_NOT_SYNCED:'Đã hoàn tiền, sổ chưa đảo',COD_NOT_REMITTED:'COD đã thu, chưa nộp về',TRANSFER_UNMATCHED:'Báo có chưa gắn đơn',DUPLICATE_CAPTURE:'Khách bị trừ tiền hai lần',PARTIAL_PAYMENT:'Khách trả thiếu',PLATFORM_SUBSIDY_MISSING:'Chưa ghi trợ giá sàn',COMMISSION_NOT_ACCRUED:'Chưa hạch toán hoa hồng sàn',PROVIDER_HOLD:'Nhà cung cấp giữ tiền',SHIPPING_OMITTED:'Payout thiếu tiền ship',CHARGEBACK:'Bị ghi nợ tranh chấp thẻ',CANCEL_NOT_REFUNDED:'Đơn hủy chưa hoàn khách',ORDER_MAPPING_ERROR:'Gắn nhầm mã đơn',FALSE_PAYMENT_SUCCESS:'POS báo thu nhưng không có tiền',CASH_DRAWER_SHORT:'Két tiền mặt thiếu',WITHHOLDING_NOT_ACCRUED:'Chưa ghi khoản khấu trừ payout',PAYOUT_NETTING:'Bị phạt dù giao đúng hạn'};
+const TEAM = {merchant_finance:'Kế toán cửa hàng',payment_ops:'Vận hành thanh toán',marketplace_ops:'Vận hành sàn',carrier_ops:'Vận hành vận chuyển',bank_recon:'Đối soát ngân hàng',store_ops:'Vận hành cửa hàng'};
+const ROLE = {merchant_owner:'Chủ cửa hàng',chief_accountant:'Kế toán trưởng',accountant:'Kế toán',ops:'Vận hành',bank_rm:'RM VPBank',bank_disputes:'VPBank tranh chấp thẻ',admin:'Quản trị'};
+const PST = {suggested:'Agent đề xuất · chờ người lập',prepared:'Đã lập · chờ duyệt cấp 1',approved_l1:'Đã duyệt cấp 1',approved_l2:'Đã duyệt cấp 2',bank_reviewed:'VPBank đã xử lý',ready:'Đủ duyệt · chờ người thực hiện',submitted_by_human:'Con người đã nộp cho đối tác',done_by_human:'Con người đã thực hiện',rejected:'Bị từ chối'};
+const S = {u: null, m: null, cases: [], sel: null, filter: 'act'};
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, {...opt, headers: {'Content-Type': 'application/json', 'X-User-Id': S.u ? S.u.id : '', ...(opt.headers || {})}});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e; }
+  return j;
+}
+const post = (p, b) => api(p, {method: 'POST', body: JSON.stringify(b || {})});
+function toast(t) { let el = $('#toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = t; clearTimeout(el._t); el._t = setTimeout(() => el.remove(), 4000); }
+const P = c => 'P' + c.tier;
+
+/* ---------- đăng nhập ---------- */
+async function showLogin() {
+  ['#merchant','#bank','#disputes','#admin'].forEach(s => $(s).hidden = true); $('#login').hidden = false; $('#logout').hidden = true; $('#who').textContent = '';
+  const ps = await api('/api/personas');
+  const pick = ps.filter(p => ['MCH-018','MCH-011'].includes(p.merchant_id) || !p.merchant_id);
+  $('#personas').innerHTML = pick.map(p => `<button data-login="${esc(p.id)}"><b>${esc(p.name)}</b><span class="small">${esc(ROLE[p.role])}${p.merchant_id ? ' · ' + esc(p.merchant_id) : ''}</span></button>`).join('');
+  const ms = [...new Set(ps.filter(p => p.merchant_id).map(p => p.merchant_id + '|' + p.name.replace(/^.*\(|\)$/g, '')))];
+  $('#other').innerHTML = ms.map(x => { const [id, n] = x.split('|'); return `<option value="${esc(id)}">${esc(id)} · ${esc(n)}</option>`; }).join('');
+}
+function clearPanels() {   // xóa sạch DOM của phiên trước: không để lại dữ liệu cửa hàng cũ, không trùng id phần tử
+  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#clock', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
+  ['#h-title', '#h-sub', '#c-title', '#c-sub'].forEach(s => { const e = $(s); if (e) e.textContent = ''; });
+}
+async function login(id) {
+  S.u = null; S.m = null; S.cases = []; S.sel = null; clearPanels();   // xóa toàn bộ trạng thái phiên trước
+  try { S.u = await api('/api/me', {headers: {'X-User-Id': id}}); } catch (e) { toast('Không đăng nhập được: ' + e.message); return; }
+  try { sessionStorage.setItem('truenet_user', id); } catch (e) {}
+  $('#login').hidden = true; $('#logout').hidden = false;
+  $('#who').textContent = `${S.u.name} · ${ROLE[S.u.role]}`;
+  if (S.u.merchant_id) return openMerchant(S.u.merchant_id);
+  if (S.u.role === 'bank_rm') return openBank();
+  if (S.u.role === 'bank_disputes') return openDisputes();
+  return openAdmin();
+}
+
+/* ---------- cửa hàng ---------- */
+async function openMerchant(mid, focus) {
+  $('#merchant').hidden = false;
+  const [m, all] = await Promise.all([api(`/api/merchants/${mid}/summary`), api(`/api/merchants/${mid}/cases?filter=everything`)]);
+  S.m = m; S.cases = all;
+  $('#asof').textContent = '02/12/2026';
+  renderHero(); renderClock(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
+  const first = focus || (all.filter(c => c.tier < 4)[0] || all[0]).order_id;
+  await openCase(first, !!focus);
+}
+function renderHero() {
+  const h = S.m.hero;
+  $('#h-title').textContent = `${S.m.trade_name}: ${vnd(h.short)} đang bị thiếu` + (h.customer_money ? `, ${vnd(h.customer_money)} là tiền của khách` : '');
+  $('#h-sub').textContent = `${h.orders} đơn đã được tính lại theo hợp đồng và lịch làm việc. ${h.action_n} khoản cần người duyệt hành động, ${h.books_n} khoản chỉ cần sửa sổ, và ${h.in_transit_n} khoản (${vnd(h.in_transit)}) đang về đúng hạn: không cần làm gì.`;
+  $('#kpis').innerHTML = [['r', vnd(h.short), `Cần đòi · ${h.short_n} khoản`], ['r', vnd(h.customer_money), `Tiền của khách phải trả lại · ${h.customer_n} khoản`], ['k', vnd(h.in_transit), `Đang về, không cần làm gì · ${h.in_transit_n} khoản`], ['k', S.m.match_rate + '%', 'Đơn khớp hoàn toàn tiền và sổ']]
+    .map(([c, b, s]) => `<div class="kpi ${c}"><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  const D = {'MCH-018': [['ORD-00047','Tiền có rủi ro'], ['ORD-02186','Không mất, không đòi'], ['PASS','Doanh thu thật ≠ tiền vào TK']], 'MCH-011': [['ORD-00373','Tiền của khách']]}[S.m.merchant_id] || [];
+  $('#demos').innerHTML = D.map(([id, l]) => `<button data-demo="${id}">${esc(l)}<small>${id === 'PASS' ? esc(S.m.merchant_id) : esc(id)}</small></button>`).join('') || '<span class="small ink">Các tình huống trình diễn thuộc MCH-018 và MCH-011.</span>';
+}
+function renderClock() {
+  const O = S.cases.filter(c => c.grace && ((c.tier <= 2 && c.exposure !== 0) || c.code === 'IN_TRANSIT'));
+  const t0 = Date.parse('2026-09-01'), t1 = Date.parse('2026-12-10'), x = d => Math.max(1, Math.min(99, (Date.parse(d) - t0) / (t1 - t0) * 100));
+  const cx = x('2026-12-03');
+  let h = `<div class="past" style="width:${cx}%"></div><div class="cut" style="left:${cx}%"><span>Chốt 02/12</span></div><div class="zone" style="left:12px;color:var(--red)">Đã trễ: hành động</div><div class="zone" style="right:10px;color:var(--gd);text-align:right">Đang về: chờ</div>`;
+  ['2026-09-01','2026-10-01','2026-11-01'].forEach(d => h += `<div class="lab" style="left:${x(d)}%">${d2(d)}</div>`);
+  O.forEach((c, i) => { const late = c.code !== 'IN_TRANSIT'; h += `<button class="dot ${c.tier === 0 ? 'p0' : late ? 'bad' : 'wait'}" style="left:${x(c.grace)}%;top:${50 + (i * 37) % 70}%" data-o="${esc(c.order_id)}" aria-label="${esc(c.order_id)} ${esc(NAME[c.code])}" title="${esc(c.order_id)} · ${esc(NAME[c.code])} · ${esc(vnd(c.exposure || c.net_ref))}"></button>`; });
+  $('#clock').innerHTML = h;
+}
+const FIL = [['act','Cần làm',c => c.tier <= 2], ['books','Chỉ sửa sổ',c => c.tier === 3], ['wait','Đang về',c => c.tier === 4], ['all','Tất cả ngoại lệ',c => c.tier <= 4]];
+function renderFilters() { $('#filters').innerHTML = FIL.map(([k, l, f]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${l} · ${S.cases.filter(f).length}</button>`).join(''); }
+async function renderQueue() {
+  const rows = await api(`/api/merchants/${S.m.merchant_id}/cases?filter=${S.filter}`);
+  $('#queue tbody').innerHTML = rows.map(c => `<tr data-o="${esc(c.order_id)}"><td><span class="pill ${P(c)}">${P(c)}</span></td><td><b>${esc(c.order_id)}</b><div class="small">${esc(c.channel)} · ${esc(c.rail || '')}</div></td><td>${esc(NAME[c.code])}</td><td class="num ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}">${esc(vnd(c.exposure))}</td><td>${esc(TEAM[c.owner] || '—')}</td><td class="small">${esc(PST[c.proposal_status] || (c.tier === 4 ? 'Không cần làm gì' : '—'))}</td></tr>`).join('') || '<tr><td colspan="6">Không có khoản nào.</td></tr>';
+}
+
+const HOL = ['2026-09-02'];
+const isBD = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w > 0 && w < 6 && !HOL.includes(d); };
+const nextBD = d => { let t = new Date(d + 'T00:00:00Z'); do { t = new Date(t.getTime() + 864e5); } while (!isBD(t.toISOString().slice(0, 10))); return t.toISOString().slice(0, 10); };
+const WD = ['CN','T2','T3','T4','T5','T6','T7'];
+function baseDay(c, k) {
+  const p = c.pack.payments.find(x => x.status === 'success' || x.status === 'collected_by_carrier') || c.pack.payments.find(x => x.status === 'held' || x.status === 'partial');
+  const ts = (c.rail === 'COD' || !p) ? c.order_time : (p.completed_at || p.initiated_at); const day = ts.slice(0, 10), hr = +ts.slice(11, 13), cut = k ? k.cutoff_hour : 24;
+  const off = !isBD(day), late = hr >= cut;
+  return {base: late || off ? nextBD(day) : day, why: `${c.rail === 'COD' ? 'đặt' : 'thu'} ${WD[new Date(day + 'T00:00:00Z').getUTCDay()]} ${d2(day)} ${ts.slice(11, 16)}` + (off ? ' · ngày nghỉ' : '') + (late ? ` · sau ${cut}h` : '')};
+}
+function hops(c) {
+  const p = c.pack, ok = p.payments.filter(x => x.status === 'success' || x.status === 'collected_by_carrier'), wait = c.code === 'IN_TRANSIT';
+  const st = (cl, t, ids, s) => ({cl, t, ids, s});
+  const pay = ok.length > 1 ? st('bad', 'Thu tiền', ok.map(x => x.payment_id), `${ok.length} lần thành công`) : ok.length ? st('ok', 'Thu tiền', ok.map(x => x.payment_id), `${ok[0].status} ${vnd(ok[0].amount_vnd)}`) : st(p.payments.length ? 'bad' : 'wait', 'Thu tiền', p.payments.map(x => x.payment_id), p.payments.length ? p.payments.map(x => x.status).join(', ') : 'không có giao dịch');
+  const sl = p.settlement_lines, sum = sl.reduce((s, x) => s + x.amount_vnd, 0);
+  const settle = sl.length ? st(['FEE_OVERCHARGE','SHIPPING_OMITTED','PAYOUT_NETTING','DUPLICATE_CAPTURE'].includes(c.code) ? 'bad' : 'ok', 'Quyết toán', [...new Set(sl.map(x => x.settlement_id))], `${sl.length} dòng, net ${vnd(sum)}`)
+    : c.rail === 'CASH' ? st('ok', 'Quyết toán', [], 'tiền mặt, không có payout')
+    : p.shipment.length && p.shipment[0].remittance_status === 'pending' ? st(wait ? 'wait' : 'bad', 'Hãng nộp COD', [p.shipment[0].shipment_id], `chưa nộp · hạn ${d2(c.internal)}`)
+    : st(wait ? 'wait' : c.exc && c.exposure ? 'bad' : 'wait', 'Quyết toán', [], wait ? `chờ đến ${d2(c.internal)}` : 'chưa có');
+  const bl = p.bank_lines; const bank = bl.length ? st(bl.some(x => x.amount_vnd < 0) ? 'bad' : c.code === 'TRANSFER_UNMATCHED' ? 'warn' : 'ok', 'Sao kê', bl.map(x => x.statement_line_id), bl.map(x => vnd(x.amount_vnd)).join(' · ')) : st(c.rail === 'CASH' ? 'ok' : wait ? 'wait' : 'bad', 'Sao kê', [], c.rail === 'CASH' ? 'kiểm quỹ' : 'chưa có báo có');
+  const b = p.books, bookBad = c.tier === 3 || ['ORDER_MAPPING_ERROR','FALSE_PAYMENT_SUCCESS'].includes(c.code);
+  return [st(c.code === 'CANCEL_NOT_REFUNDED' ? 'bad' : 'ok', 'Đơn hàng', [p.order.order_id], `${p.order.fulfillment} · ${vnd(p.order.customer_payable)}`), pay, settle, bank, st(bookBad ? 'warn' : 'ok', 'Sổ sách', [b.journal], `doanh thu ${vnd(b.revenue_511)} · treo ${vnd(b.open_ar + b.liability_3387)}`)];
+}
+async function openCase(oid, scroll = true, target = '#case') {
+  let c; try { c = await api(`/api/cases/${oid}`); } catch (e) { toast(e.message); return; }
+  S.sel = c; const p = c.pack, od = p.order, k = p.contract[0];
+  if (target === '#case') { $('#c-title').textContent = `${c.order_id} · ${NAME[c.code]}`; $('#c-sub').textContent = `${S.m ? S.m.trade_name : c.merchant_id} · kênh ${c.channel} · ${c.rail || 'không có thu tiền'} · đặt ${c.order_time.slice(0, 16).replace('T', ' ')}`; }
+  const late = c.code !== 'IN_TRANSIT' && c.ageing > 0;
+  const verdict = c.code === 'IN_TRANSIT' ? `Còn trong hạn: không đòi, không báo mất. Kiểm tra lại sau ${d2(c.grace)}.` : c.exposure > 0 ? `Cửa hàng đang thiếu ${vnd(c.exposure)}` : c.exposure < 0 ? `Cửa hàng đang giữ ${vnd(-c.exposure)} không thuộc về mình` : c.exc ? 'Tiền đủ, chỉ sổ sách sai: số lệch bằng 0' : 'Khớp: không cần làm gì';
+  const math = c.net_ref != null ? `<div class="math num">
+    <div><span>Giá bán (seller basis)</span><span>${vnd(od.seller_basis)}</span></div>
+    ${od.discount_platform ? `<div><span>+ Trợ giá sàn</span><span>${vnd(od.discount_platform)}</span></div>` : ''}
+    ${od.shipping_customer ? `<div><span>+ Ship khách trả</span><span>${vnd(od.shipping_customer)}</span></div>` : ''}
+    <div><span>− Phí xử lý${k ? ` (${k.percent_bps + k.payment_fee_bps} bps${k.fixed_fee_vnd ? ' + ' + vnd(k.fixed_fee_vnd) : ''})` : ''}</span><span>${vnd(-c.fee)}</span></div>
+    ${c.com ? `<div><span>− Hoa hồng (${k.commission_bps} bps)</span><span>${vnd(-c.com)}</span></div>` : ''}
+    ${c.wh ? `<div><span>− Khấu trừ payout (${k.withholding_bps} bps, điều khoản HĐ giả lập)</span><span>${vnd(-c.wh)}</span></div>` : ''}
+    ${od.shipping_merchant ? `<div><span>− Ship shop chịu</span><span>${vnd(-od.shipping_merchant)}</span></div>` : ''}
+    <div class="tot"><span>Net theo hợp đồng ${k ? esc(k.contract_id) : ''}${c.net == null ? ' (tham chiếu)' : ''}</span><span id="net">${vnd(c.net_ref)}</span></div>
+    <div><span>Thực nhận quy về đơn</span><span>${vnd(c.actual)}</span></div></div>` : `<p class="small">Không có giao dịch thu thành công nên không phát sinh net hay ngày payout (Phụ lục A).</p>`;
+  const bd = c.internal ? baseDay(c, k) : null;
+  const tl = c.internal ? `<div class="tl"><div><span>Ngày gốc</span><b>${d2(bd.base)}</b>${esc(bd.why)}</div><div><span>Hạn payout</span><b id="due">${d2(c.internal)}</b>+${k ? (c.rail === 'COD' ? 7 : k.sla_business_days) : ''} ngày LV, cutoff ${k ? k.cutoff_hour : ''}h</div><div><span>Hết ân hạn</span><b>${d2(c.grace)}</b>+1 ngày LV</div><div class="now"><span>Ngày chốt</span><b>02/12</b>${late ? `trễ ${c.ageing} ngày LV` : 'chưa trễ'}</div></div>` : '';
+  const H = hops(c);
+  const canAI = S.u.role !== 'bank_disputes';
+  $(target).innerHTML = `<div>
+    <div class="card"><div class="verdict ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}" id="verdict">${esc(verdict)}</div>
+      <div class="chain">${H.map(h => `<div class="hop ${h.cl === 'ok' ? '' : h.cl}"><b>${esc(h.t)}</b><span class="st">${esc(h.s)}</span><div>${h.ids.map(esc).join(' · ') || '—'}</div></div>`).join('')}</div>
+      ${math}${tl}</div>
+    <div class="card" style="margin-top:14px"><h3>Bằng chứng engine tìm thấy</h3><ul class="facts">${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}${c.assumptions.map(f => `<li class="small">Giả định: ${esc(f)}</li>`).join('')}${c.flags.map(f => `<li class="pos">${esc(f)}</li>`).join('')}</ul>
+      <details><summary>Xem bản ghi gốc (PII đã che)</summary><pre><code>${esc(JSON.stringify(p, null, 1))}</code></pre></details></div>
+  </div><div>
+    ${canAI ? `<div class="card ai"><h3>Agent giải thích, có kiểm chứng</h3>
+      <p class="small">Agent chỉ nhận gói bằng chứng của riêng đơn này (đã che tên khách). Bộ kiểm chứng bằng code soát mã nguyên nhân, mọi mã bản ghi, mọi con số, PII và tuyên bố "đã thực hiện" trước khi hiện ra.</p>
+      <div class="row"><button class="pri" id="ai-x">Giải thích đơn này</button><button id="ai-c" ${['wait','none'].includes(c.action_type) ? 'disabled' : ''}>Soạn hồ sơ đề xuất</button><button id="ai-inj">Thử tấn công prompt injection</button><button id="ai-2nd">Ý kiến thứ hai độc lập</button></div>
+      <div id="ai-out" aria-live="polite"></div></div>` : ''}
+    <div class="card" style="margin-top:14px" id="action-card"><h3>Đề xuất hành động</h3>
+      <p><span class="pill ${P(c)}">${P(c)}</span> ${esc(c.action)}</p>
+      <p class="small">Đội nhận: ${esc(TEAM[c.owner] || 'không cần')} · ${esc(c.approval.rule)}</p>
+      <div id="approve"></div>
+      <h3 style="margin-top:14px">Nhật ký kiểm toán</h3><div class="log" id="log">${renderLog(c)}</div></div>
+  </div>`;
+  renderApprove(c, target);
+  if (canAI) { $('#ai-x').onclick = () => runAI(c, 'explain'); $('#ai-c').onclick = () => runAI(c, 'draft'); $('#ai-inj').onclick = () => runAI(c, 'inject'); $('#ai-2nd').onclick = () => secondOpinion(c); }
+  if (scroll) $(target === '#case' ? '#case-band' : target).scrollIntoView({behavior: 'smooth'});
+}
+function renderLog(c) {
+  const ev = c.evidence; const ids = [...ev.payments, ...ev.settlements, ...ev.bank_lines, ev.contract, ev.journal].filter(Boolean);
+  const L = [{ts: '2026-12-02T23:59', actor: 'engine', event: 'classified', detail: `${c.code}, số lệch ${vnd(c.exposure)}`, record_ids: JSON.stringify(ids)}, ...c.audit];
+  return L.map(e => `<div>[${esc(e.ts.replace('T', ' ').slice(0, 16))}] ${esc(e.actor)}: ${esc(e.event)} ${esc(e.detail || '')}${e.record_ids && e.record_ids !== '[]' ? ' ⟵ ' + esc(JSON.parse(e.record_ids).join(', ')) : ''}</div>`).join('');
+}
+function renderApprove(c, target) {
+  const el = $('#approve'), p = c.proposal;
+  if (!p) { el.innerHTML = `<p class="small" id="no-action">Không cần phê duyệt. ${c.code === 'IN_TRANSIT' ? `Agent đặt mốc kiểm tra lại sau ${d2(c.grace)}; không gửi khiếu nại, không ghi nhận thất thoát.` : 'Không có hành động.'}</p>`; return; }
+  const steps = [['prepared','Lập'], ['approved_l1','Duyệt cấp 1'], ...(p.requires_l2 ? [['approved_l2','Duyệt cấp 2']] : []), ...(p.requires_bank ? [['bank_reviewed','VPBank']] : []), ['ready','Đủ duyệt'], ['closed','Con người thực hiện']];
+  const order = ['suggested','prepared','approved_l1','approved_l2','bank_reviewed','ready','submitted_by_human','done_by_human'];
+  const at = order.indexOf(p.status);
+  const who = [p.maker && 'Lập: ' + p.maker, p.l1 && 'Cấp 1: ' + p.l1, p.l2 && 'Cấp 2: ' + p.l2, p.bank && 'VPBank: ' + p.bank, p.closed_by && 'Kết thúc: ' + p.closed_by].filter(Boolean);
+  let btn = '';
+  if (p.status === 'suggested') btn = `<label class="small"><input type="checkbox" id="useDraft"> Đính kèm hồ sơ nháp do agent soạn (đã kiểm chứng)</label><div class="row"><input id="note" placeholder="Ghi chú (tuỳ chọn)"><button class="pri" data-act="prepare">Lập đề xuất</button></div>`;
+  else if (['prepared','approved_l1','approved_l2'].includes(p.status) && !(p.status === 'approved_l1' && !p.requires_l2 && !p.requires_bank)) btn = `<div class="row"><input id="note" placeholder="Ghi chú / lý do"><button class="pri" data-act="approve">Duyệt</button><button class="danger" data-act="reject">Từ chối</button></div>`;
+  else if (p.status === 'ready') btn = `<div class="row"><input id="note" placeholder="Mã tham chiếu khi thực hiện (tuỳ chọn)"><button class="pri" data-act="complete">${['claim','dispute','collect'].includes(p.action_type) ? 'Tôi nộp hồ sơ cho đối tác' : 'Tôi đã thực hiện ngoài hệ thống'}</button></div>`;
+  el.innerHTML = `<div class="steps">${steps.map(([s, l]) => { const i = s === 'closed' ? 6 : order.indexOf(s); return `<span class="${at >= i ? 'done' : ''} ${at + 1 === i ? 'cur' : ''}">${l}</span>`; }).join('')}</div>
+    <p class="small" id="pstatus">Trạng thái: <b>${esc(PST[p.status])}</b>${who.length ? '<br>' + who.map(esc).join('<br>') : ''}</p>
+    ${p.draft ? `<details><summary>Hồ sơ nháp đính kèm</summary><div class="out">${esc(JSON.parse(p.draft).explanation)}</div></details>` : ''}
+    ${btn}<p class="err" id="aperr" role="alert"></p>
+    <p class="small">Bạn đang đăng nhập là <b>${esc(S.u.name)}</b>. Mọi bước được ghi tên vào nhật ký; máy chủ chặn người lập tự duyệt.</p>`;
+  el.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    const act = b.dataset.act, note = ($('#note') || {}).value || '';
+    try {
+      if (act === 'prepare') await post(`/api/proposals/${p.id}/prepare`, {note, use_ai_draft: $('#useDraft').checked});
+      if (act === 'approve') await post(`/api/proposals/${p.id}/approve`, {note});
+      if (act === 'reject') await post(`/api/proposals/${p.id}/reject`, {reason: note});
+      if (act === 'complete') await post(`/api/proposals/${p.id}/complete`, {reference: note});
+      toast('Đã ghi nhận'); await openCase(c.order_id, false, target); if (S.m && target === '#case') renderQueue();
+    } catch (e) { $('#aperr').textContent = e.message; }
+  });
+}
+async function runAI(c, mode) {
+  const box = $('#ai-out'); box.innerHTML = '<p class="small">Agent đang đọc gói bằng chứng…</p>';
+  try {
+    const r = await post(`/api/cases/${c.order_id}/ai`, {mode}); const s = r.shown;
+    box.innerHTML = `<div class="out" id="ai-text"><b>${esc(s.headline || '')}</b>\n${esc(s.explanation || '')}${s.next_step ? `\n\n→ ${esc(s.next_step)}` : ''}</div>
+      <div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div>
+      <p class="small" id="ai-status" data-status="${esc(r.status)}">Nguồn: ${r.provider === 'claude' ? 'Claude' : 'narrator tất định (chưa cấu hình API key)'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'BỊ CHẶN: câu trả lời của AI không qua kiểm chứng; đang hiện dữ kiện gốc của engine' : 'AI không phản hồi; hiện dữ kiện engine'}${r.guard_flags.length ? ` · Bộ lọc dữ liệu phát hiện nội dung giống chỉ dẫn tại ${esc(r.guard_flags.join(', '))} và coi là dữ liệu` : ''}</p>`;
+    const p = await api(`/api/cases/${c.order_id}`); $('#log').innerHTML = renderLog(p);
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+const DEC = {keep: 'Giữ', change: 'Nên đổi', add: 'Nên thêm', drop: 'Tạm ngừng'};
+const safeUrl = u => /^https:\/\//.test(u) ? u : '#';
+async function secondOpinion(c) {
+  const box = $('#ai-out'); box.innerHTML = '<p class="small">AI đang phân loại độc lập (không thấy mã của engine)…</p>';
+  try { const r = await post(`/api/cases/${c.order_id}/second-opinion`);
+    box.innerHTML = r.status === 'unavailable' || r.status === 'llm_unavailable' ? `<p class="small" id="so-status" data-status="${esc(r.status)}">${esc(r.message || r.error)}</p>`
+      : `<div class="out" id="so-status" data-status="${esc(r.status)}"><b>${r.status === 'agree' ? 'Đồng thuận' : 'Bất đồng / không hợp lệ'}</b>: AI chọn ${esc(r.ai_code)}, engine chọn ${esc(r.engine_code)}\n${esc(r.reason)}\n→ ${esc(r.action)}</div>`;
+    const p = await api(`/api/cases/${c.order_id}`); $('#log').innerHTML = renderLog(p);
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function renderRails() {
+  const max = Math.max(3, ...S.m.channels_detail.map(c => Math.min(c.effective_fee_pct, 15)));
+  const det = Object.fromEntries(S.m.channels_detail.map(c => [c.rail, c]));
+  $('#rails').innerHTML = S.m.channel_advice.map(a => { const c = det[a.rail], k = a.compare; return `<div class="rail" data-rail="${esc(a.rail)}"><div><h3>${esc(a.rail)}</h3><div class="small">${c ? c.orders + ' đơn · ' + esc(c.main_channel) : 'chưa dùng'}</div></div>
+    <div>${c ? `<div class="small">Phí hiệu dụng <b class="num" style="color:var(--ink)">${c.effective_fee_pct}%</b>${c.fee_basis === 'contract' ? ' (theo hợp đồng)' : ''}</div><div class="bar"><i style="width:${Math.min(c.effective_fee_pct, 15) / max * 100}%"></i></div>
+    <div class="small">Tiền về sau ~${c.avg_settle_bd ?? '—'} ngày LV · ${c.exceptions} ngoại lệ · thiếu ${esc(vnd(c.open_short))}${c.match_rate != null ? ' · khớp ' + c.match_rate + '%' : ''}</div>` : ''}</div>
+    <div><div class="dec ${a.decision === 'keep' ? 'keep' : 'change'}">${DEC[a.decision]}: ${esc(a.top)}</div><div class="small">${esc(a.why)}</div>
+    ${a.vpbank ? `<div class="vpb" style="margin-top:8px"><b>Phương án VPBank gần nhất: ${esc(a.vpbank)}</b><br>${esc(a.vpbank_rank)}
+      ${k ? `<table style="margin-top:6px;font-size:13px"><tr><th></th><th>Hiện tại</th><th>VPBank</th></tr><tr><td>Chi phí trên doanh số kỳ</td><td class="num">${vnd(k.cost_current)}</td><td class="num">${vnd(k.cost_vpbank)}</td></tr><tr><td>Tiền về (ngày LV)</td><td class="num">${esc(k.settle_current)}</td><td class="num">${esc(k.settle_vpbank)}</td></tr></table>
+      <div class="small">Phí: ${esc(k.rate_note)} · Quyết toán: ${esc(k.settle_note)} · Nguồn: ${k.sources.map((u, i) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">[${i + 1}]</a>`).join(' ')}</div>` : ''}</div>` : `<div class="small" style="margin-top:8px">${esc(a.vpbank_rank || '')}</div>`}</div></div>`; }).join('');
+}
+const KIND = {owner_capital:'góp vốn chủ (tín hiệu AML, đã ghi nhận)',interest:'lãi tiền gửi',account_fee:'phí tài khoản',chargeback:'ghi nợ tranh chấp',customer_transfer_unreferenced:'chuyển khoản chưa gắn đơn (đã khớp riêng)'};
+function passportHTML(ps) {
+  const v = ps.verified_revenue, c = ps.credits;
+  return `<div class="small">Doanh thu bán hàng đã xác minh (${v.verified_orders} đơn)</div><div class="big num" id="verified">${vnd(v.verified_net)}</div>
+    <div class="split num"><div><span>Tiền payout vào tài khoản</span><span>${vnd(c.sales_payouts)}</span></div>
+    ${Object.entries(c.non_sales).map(([k, a]) => `<div><span>Loại: ${esc(KIND[k] || k)}</span><span>${vnd(a)}</span></div>`).join('')}
+    ${c.unlinked_adjustments ? `<div><span>Chi phí kỳ không gắn đơn (quảng cáo)</span><span>${vnd(c.unlinked_adjustments)}</span></div>` : ''}</div><p class="small">${esc(v.note)}</p>`;
+}
+async function renderPass() {
+  const mid = S.m.merchant_id, c = await api(`/api/merchants/${mid}/consent`), ok = !!c.id, owner = S.u.role === 'merchant_owner';
+  const ps = await api(`/api/merchants/${mid}/passport`);
+  $('#pass').innerHTML = `<div class="card"><h3>Đồng ý của chủ cửa hàng</h3>
+    <p class="small">Doanh thu đã xác minh chỉ được dùng cho hồ sơ vay, ứng tiền hoặc thấu chi khi chủ cửa hàng đồng ý. Đồng ý được ghi vào nhật ký và có thể thu hồi bất kỳ lúc nào.</p>
+    ${ok ? `<p id="consent-state"><b>Đã đồng ý</b> bởi ${esc(c.granted_by)} lúc ${esc(c.granted_at.replace('T', ' ').slice(0, 16))}, mục đích: ${esc(c.purpose)}.</p>${owner ? '<button id="revoke">Thu hồi đồng ý</button>' : ''}`
+      : owner ? `<div class="row"><select id="cw" aria-label="Mục đích"><option>Xét hạn mức vay theo dòng tiền</option><option>Ứng trước tiền sàn</option><option>Thấu chi hộ kinh doanh</option></select><button class="pri" id="give">Đồng ý chia sẻ với VPBank</button></div>`
+      : '<p class="small" id="consent-state">Chưa có đồng ý. Chỉ chủ cửa hàng mới cấp được.</p>'}<p class="err" id="cerr"></p></div>
+    <div class="card"><div class="small" style="margin-bottom:6px">${ok ? 'VPBank đang xem được bản này' : 'Chỉ nội bộ cửa hàng thấy; VPBank chưa thấy'}</div>${passportHTML(ps)}</div>`;
+  if ($('#give')) $('#give').onclick = async () => { try { await post(`/api/merchants/${mid}/consent`, {purpose: $('#cw').value}); toast('Đã ghi nhận đồng ý'); renderPass(); } catch (e) { $('#cerr').textContent = e.message; } };
+  if ($('#revoke')) $('#revoke').onclick = async () => { await api(`/api/merchants/${mid}/consent`, {method: 'DELETE'}); toast('Đã thu hồi đồng ý'); renderPass(); };
+}
+
+/* ---------- ngân hàng ---------- */
+async function openBank() {
+  $('#bank').hidden = false; const pf = await api('/api/portfolio'), T = pf.totals;
+  $('#b-kpis').innerHTML = [['r', vnd(T.short), 'Các cửa hàng đang thiếu'], ['r', vnd(T.excess), 'Tiền của khách cửa hàng đang giữ'], ['k', vnd(T.in_transit_amount), `Đang về đúng hạn · ${T.in_transit} khoản`], ['k', `${T.exceptions} / ${T.orders}`, 'Ngoại lệ / tổng đơn']].map(([c, b, s]) => `<div class="kpi ${c}"><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  $('#pf tbody').innerHTML = pf.merchants.sort((a, b) => b.open_short + b.customer_money_held - a.open_short - a.customer_money_held).map(m => {
+    const opp = [m.bank !== 'VPBank' ? 'Chưa nhận tiền về VPBank' : '', m.cod_overdue ? 'MerchantQR trả trước thay COD' : '', m.p0 ? 'Có khoản P0 (tiền khách/tranh chấp có hạn)' : '', m.aml ? 'Rà soát nguồn tiền nạp' : '', m.business_type === 'household' ? 'NEO Accept cho hộ kinh doanh' : ''].filter(Boolean).join(' · ');
+    return `<tr data-m="${esc(m.merchant_id)}"><td><b>${esc(m.trade_name)}</b><div class="small">${esc(m.merchant_id)} · ${esc(m.industry)}</div></td><td>${m.business_type === 'household' ? 'Hộ KD' : 'Công ty'}</td><td>${esc(m.bank)}</td><td class="num">${m.exceptions}</td><td class="num pos">${esc(vnd(m.open_short))}</td><td class="num neg">${esc(vnd(m.customer_money_held))}</td><td class="num">${m.cod_overdue}</td><td>${m.aml ? 'Có' : '—'}</td><td>${m.consent ? 'Có' : '—'}</td><td class="small">${esc(opp)}</td></tr>`; }).join('');
+}
+async function bankDetail(mid) {
+  const m = await api(`/api/merchants/${mid}/summary`); let ps = null, why = '';
+  try { ps = await api(`/api/merchants/${mid}/passport`); } catch (e) { why = e.message; }
+  $('#b-detail').innerHTML = `<div class="card"><h3>${esc(m.trade_name)} · ${esc(mid)}</h3><p class="small">${m.exceptions} ngoại lệ · khớp ${m.match_rate}% · thiếu ${vnd(m.hero.short)} · tiền khách ${vnd(m.hero.customer_money)}. Chi tiết từng đơn không hiển thị cho RM.${m.consent ? '' : ' Chưa có đồng ý: không hiển thị doanh số, phí hiệu dụng và so sánh chi phí.'}</p>
+    <div id="b-pass" style="margin-top:12px">${ps ? passportHTML(ps) : `<p class="err" id="b-locked">Hộ chiếu doanh thu bị khoá: ${esc(why)}</p>`}</div>
+    <h3 style="margin-top:14px">Khuyến nghị kênh</h3><ul class="facts">${m.channel_advice.map(a => `<li><b>${esc(a.rail)}</b>: ${esc(DEC[a.decision].toLowerCase())}. ${esc(a.top)}${a.vpbank ? ` · VPBank: ${esc(a.vpbank)}${a.vpbank_rank ? ' (' + esc(a.vpbank_rank) + ')' : ''}` : ''}</li>`).join('')}</ul></div>`;
+  $('#b-detail').scrollIntoView({behavior: 'smooth'});
+}
+async function openDisputes() {
+  $('#disputes').hidden = false; const xs = await api('/api/disputes');
+  $('#dp tbody').innerHTML = xs.map(p => `<tr><td><b>${esc(p.order_id)}</b></td><td>${esc(p.merchant_id)}</td><td class="num">${vnd(p.amount)}</td><td class="small">${esc(PST[p.status])}</td><td class="small">${esc([p.maker, p.l1, p.l2].filter(Boolean).join(' · ') || '—')}</td><td><button data-dp="${esc(p.order_id)}">Mở</button></td></tr>`).join('') || '<tr><td colspan="6">Chưa có hồ sơ.</td></tr>';
+}
+async function openAdmin() {
+  $('#admin').hidden = false; const r = await api('/api/runs/latest');
+  $('#runinfo').innerHTML = `<b>Lần chạy #${r.id}</b> · ${esc(r.finished_at)} · ${r.n_orders} đơn · ${r.n_exceptions} ngoại lệ · ${r.summary.seconds}s<br><span class="small">${esc(Object.entries(r.summary.by_code).map(([k, v]) => k + ': ' + v).join(' · '))}</span>`;
+  const st = await api('/api/ai/stats');
+  $('#runinfo').innerHTML += `<br><span class="small">AI: ${st.total} lượt gọi · ${st.verified} qua kiểm chứng · ${st.blocked} bị chặn</span>`;
+  const ib = await api('/api/partner-inbox');
+  $('#inbox').innerHTML = ib.map(x => `<div class="card" style="margin-bottom:8px"><b>${esc(x.partner)}</b> · đề xuất #${x.proposal_id} · ${esc(x.payload.order_id)} · ${vnd(x.payload.amount_vnd)}<br><span class="small">Nộp bởi ${esc(x.submitted_by)} lúc ${esc(x.submitted_at)} · duyệt: ${esc(x.payload.approvals.join(', '))}</span></div>`).join('') || '<p class="small">Chưa có hồ sơ nào được nộp.</p>';
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp]'); if (!t) return;
+  if (t.dataset.login) login(t.dataset.login);
+  else if (t.dataset.f) { S.filter = t.dataset.f; renderFilters(); renderQueue(); }
+  else if (t.dataset.demo) { if (t.dataset.demo === 'PASS') $('#pass-band').scrollIntoView({behavior: 'smooth'}); else openCase(t.dataset.demo); }
+  else if (t.dataset.m) bankDetail(t.dataset.m);
+  else if (t.dataset.dp) openCase(t.dataset.dp, true, '#dp-case');
+  else if (t.dataset.o) openCase(t.dataset.o);
+});
+$('#logout').onclick = () => { try { sessionStorage.removeItem('truenet_user'); } catch (e) {} S.u = null; S.m = null; clearPanels(); showLogin(); };
+$('#otherGo').onclick = () => login(`${$('#otherRole').value}-${$('#other').value}`);
+$('#rerun').onclick = async () => { $('#rerun').disabled = true; try { const r = await post('/api/runs'); toast(`Đã chạy lại: ${r.summary.orders} đơn trong ${r.summary.seconds}s`); openAdmin(); } catch (e) { toast(e.message); } $('#rerun').disabled = false; };
+let saved = null; try { saved = sessionStorage.getItem('truenet_user'); } catch (e) {}
+if (saved) login(saved); else showLogin();
+}
