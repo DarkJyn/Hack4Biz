@@ -150,7 +150,7 @@ python -m pytest tests/e2e -q
 ```
 **Chạy toàn bộ luồng tự động bằng một lệnh**: `./scripts/e2e.sh` (Windows: `.\scripts\e2e.ps1`). Script dựng 3 server với DB mới rồi chạy lần lượt: unit/API → e2e trình duyệt → test tấn công vòng 1 → QA vòng 2 → tổng kết pipeline.
 
-Kết quả: **100 test đều đạt**: 27 unit/API, 5 e2e, 31 tấn công vòng 1, 37 QA vòng 2. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
+Kết quả: **245 test**: 39 unit/API/nhà cung cấp LLM, 32 Money Map / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 101 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 5 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
 
 ```bash
 # Test tấn công (do agent QA độc lập viết; thay đổi dữ liệu nên dùng DB riêng):
@@ -253,6 +253,9 @@ Riêng MCH-018, góp vốn 80 triệu lớn gần gấp 9 lần tiền bán hàn
 | Kiểm toán theo đề | Ma trận truy vết 51 yêu cầu, kiểm tay 6 đơn | Lõi MVP đạt; đã sửa: hợp đồng COD theo đúng hãng (CTR-0211), phí hiệu dụng theo hợp đồng khi chưa có mẫu, match rate trên đơn đã đến hạn, so sánh VPBank có số VND kèm nguồn, audit gắn mã bản ghi, khớp chuyển khoản không phụ thuộc thứ tự dòng, ý kiến thứ hai của AI |
 | QA tấn công, vòng 1 | 15 phát hiện, gồm 1 critical và 4 high (race condition, RM dựng lại doanh thu khi chưa đồng ý, lỗ hổng verifier) | **Đã sửa cả 15**; 31 test tấn công đều đạt |
 | QA tấn công, vòng 2 | Kiểm lại vòng 1, khoảng 14.400 yêu cầu đồng thời, fuzz verifier; 9 phát hiện mới | **Đã sửa cả 9**; 37 test đều đạt; stress 0 vi phạm. Chi tiết và rủi ro còn lại: docs/EVALUATION.md |
+| Kiểm số Money Map (21/12) | Tính lại Money Map của MCH-018, MCH-011 và phép kiểm tổng sao kê của 40 cửa hàng từ CSV, **không đọc code** | Mọi con số khớp; 40/40 cân 0đ; dò biểu phí 24/24 khớp hợp đồng. Góp ý nhãn đã sửa: tách "đối tác còn nợ" với "khách trả thiếu"; số phải hoàn cho khách lấy số khách đã trả (MCH-011: 1.854.000đ) thay vì net sau phí |
+| QA tấn công, vòng 3 (21/12) | Hỏi TrueNet, Money Map, lịch, dò biểu phí: 101 test | Không có lỗi critical, không rò dữ liệu giữa cửa hàng, không XSS. **Đã sửa 40 phát hiện**, gồm:<br>• tuyên bố đã thực thi kiểu "Tiền đã được chuyển lại cho khách", "Refund completed";<br>• SĐT, số tài khoản, email trong câu hỏi bị che trước khi gửi AI và lưu nhật ký;<br>• số tiền viết "₫", "2tr5", "củ", số không có đơn vị;<br>• mã đơn hay cửa hàng viết lệch ("ord 00373", gạch nối Unicode, tên thương mại của cửa hàng khác);<br>• RM có đồng ý vẫn thấy mã đơn, nay chỉ còn số tổng;<br>• trường LLM chưa kiểm bị trả về, câu trả lời quá dài;<br>• bộ dò biểu phí báo nhầm khi hai mức phí xen kẽ.<br>Kết quả: `tests/test_round3_adversarial.py` 101/101 |
+| Giám khảo giả lập (21/12) | Chấm theo Part C, chạy giao diện ở desktop và di động 390px | Đã sửa: câu tóm tắt một dòng trên Money Map; hero và Money Map cùng cách đếm; lịch ghi "đến hạn, đang trong ân hạn"; tên kênh tiếng Việt; header không dính trên di động; ghi rõ khi trả lời tất định (không dùng AI); VPBank #1 dựa trên giả định thì ghi "CHỈ KHI phí giả định đúng" |
 
 ## 6. Kết quả toàn bộ 2.400 đơn
 - 367 ngoại lệ; 219 khoản đang về đúng hạn (không phải ngoại lệ).

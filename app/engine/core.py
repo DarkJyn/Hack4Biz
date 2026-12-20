@@ -504,6 +504,8 @@ class Engine:
         """Tách chuỗi bps theo thời gian thành 2 đoạn bằng tổng sai lệch tuyệt đối quanh trung vị (L1, bền với ngoại lai như phí vượt
         hay phí cố định trên đơn nhỏ). Trả về (chỉ số tách, trung vị trước, trung vị sau) hoặc None nếu không có điểm gãy đủ mạnh."""
         import statistics as st
+        import math
+        xs = [x for x in xs if isinstance(x, (int, float)) and math.isfinite(x)]
         n = len(xs)
         if n < 2 * min_side: return None
         cost = lambda a: sum(min(abs(x - st.median(a)), cap) for x in a)     # sai lệch bị chặn trên: một khoản phí vượt đơn lẻ không che được điểm gãy
@@ -518,6 +520,9 @@ class Engine:
         if abs(b - a) < min_gap or (base - c) < min_gain * base: return None
         # ranh giới ngày lấy từ quan sát 'sạch' gần nhất mỗi bên (bỏ ngoại lai như phí vượt đơn lẻ)
         j = next((i for i in range(k, n) if abs(xs[i] - b) < cap), k); i0 = next((i for i in range(j - 1, -1, -1) if abs(xs[i] - a) < cap), k - 1)
+        # hai mức xen kẽ (mức cũ xuất hiện lại sau điểm gãy hoặc ngược lại) thì không phải đổi biểu phí
+        near = lambda x, m, o: abs(x - m) < cap and abs(x - m) < abs(x - o)
+        if any(near(x, a, b) for x in xs[j:]) or any(near(x, b, a) for x in xs[:i0 + 1]): return None
         return j, a, b, i0
 
     def fee_changes(self, g):

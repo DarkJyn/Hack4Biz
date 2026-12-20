@@ -86,7 +86,13 @@ def summary(mid: str, u=Depends(user)):
         # không có đồng ý: chỉ quyết định + sản phẩm, không có con số (tránh suy ra doanh số từ phí % và chi phí VND)
         out['channel_advice'] = m['channel_advice'] if consent else [dict(rail=a['rail'], decision=a['decision'], top=re.sub(r'~?[\d.,]+\s*đ', '…', a['top']), vpbank=a['vpbank'], vpbank_rank=None, why=None, compare=None) for a in m['channel_advice']]
         out['consent'] = consent
-        if consent: out['channels_detail'] = m['channels_detail']; out['money_map'] = m['money_map']; out['cash_calendar'] = m['cash_calendar']
+        if consent:      # RM: chỉ số tổng và số khoản, không có mã đơn, mã nguyên nhân hay đội nhận (giống /api/cases: RM không xem chi tiết đơn)
+            out['channels_detail'] = m['channels_detail']
+            mm = json.loads(json.dumps(m['money_map']))
+            for b in list(mm['buckets'].values()) + [mm['book_only']] + list(mm.get('short_by', {}).values()): b.pop('orders', None)
+            out['money_map'] = mm
+            out['cash_calendar'] = dict(as_of=m['cash_calendar']['as_of'], upcoming=[{k: v for k, v in d.items() if k != 'orders'} for d in m['cash_calendar']['upcoming']],
+                                        overdue_total=sum(o['amount'] for o in m['cash_calendar']['overdue']), overdue_count=len(m['cash_calendar']['overdue']))
         db.audit(f"{u['name']} [{u['id']}]", u['role'], 'rm_view_summary', mid, detail='có đồng ý' if consent else 'không có đồng ý: dữ liệu tối thiểu')
         return out
     return m
@@ -125,6 +131,7 @@ def ai(oid: str, req: AIReq = Body(default=AIReq()), u=Depends(user)):
     if u['role'] == 'bank_disputes': raise HTTPException(403, 'Không có quyền')
     res = agent.run(c, req.mode)
     blocked = res.pop('blocked_output', None)
+    if isinstance(blocked, dict) and isinstance(blocked.get('answer'), str): blocked = dict(blocked, answer=blocked['answer'][:2000])
     db.x("INSERT INTO ai_calls(ts,actor,order_id,mode,provider,status,checks,output,merchant_id) VALUES(?,?,?,?,?,?,?,?,?)",
          (db.now(), u['id'], oid, req.mode, res['provider'], res['status'], json.dumps(res['checks'], ensure_ascii=False), json.dumps(blocked or res['shown'], ensure_ascii=False), c['merchant_id']))
     db.audit(f"{u['name']} [{u['id']}]", u['role'], f"ai_{req.mode}", c['merchant_id'], oid, f"{res['provider']}: {res['status']}" + (f"; cờ dữ liệu đáng ngờ: {', '.join(res['guard_flags'])}" if res['guard_flags'] else ''), res['shown'].get('evidence_ids') or [])
@@ -156,11 +163,12 @@ def ask(mid: str, body: AskReq = Body(default=AskReq()), u=Depends(user)):
     names = {r['root_cause_code']: r['name_vi'] for r in service.codes()}
     props = {p['order_id']: p['status'] for p in db.q("SELECT order_id,status FROM proposals WHERE merchant_id=?", (mid,))}
     F = askmod.facts(m, cs, names, props)
-    res = askmod.run(F, body.question, mid, {c['order_id'] for c in cs})
+    others = [json.loads(r['data']).get('trade_name') for r in db.q("SELECT data FROM merchants WHERE merchant_id<>?", (mid,))]
+    res = askmod.run(F, body.question, mid, {c['order_id'] for c in cs}, other_names=others)
     blocked = res.pop('blocked_output', None)
     db.x("INSERT INTO ai_calls(ts,actor,order_id,mode,provider,status,checks,output,merchant_id) VALUES(?,?,?,?,?,?,?,?,?)",
          (db.now(), u['id'], None, 'ask', res['provider'], res['status'], json.dumps(res['checks'], ensure_ascii=False),
-          json.dumps({'question': body.question[:500], 'output': blocked or res['shown']}, ensure_ascii=False), mid))
+          json.dumps({'question': askmod.mask_pii(askmod._nf(body.question[:500])), 'output': blocked or res['shown']}, ensure_ascii=False), mid))
     db.audit(f"{u['name']} [{u['id']}]", u['role'], 'ai_ask', mid, detail=f"{res['provider']}: {res['status']} ({res['intent']})" + (f"; cờ: {', '.join(res['guard_flags'])}" if res['guard_flags'] else ''))
     return res
 
