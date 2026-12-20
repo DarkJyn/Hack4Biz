@@ -24,11 +24,13 @@ Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet 
 
 - Mở http://localhost:8000. Lần chạy đầu mất khoảng 20 giây để chạy pipeline trên 2.400 đơn; kết quả lưu ở `data/truenet.db`.
 - Swagger: http://localhost:8000/docs.
-- **AI thật (tùy chọn)**: đặt `ANTHROPIC_API_KEY`. Nếu không có key, hệ thống dùng *narrator tất định*. Cả hai cách đều đi qua cùng một bộ kiểm chứng.
+- **AI thật (tùy chọn)**: đặt `ANTHROPIC_API_KEY` (Claude) và/hoặc `GEMINI_API_KEY` (Gemini, nhận cả `GOOGLE_API_KEY`). Có cả hai key thì nhà cung cấp chính lỗi sẽ tự chuyển sang nhà cung cấp còn lại. Nếu không có key nào, hệ thống dùng *narrator tất định*. Mọi cách đều đi qua cùng một bộ kiểm chứng.
 - Biến môi trường:
   - `TRUENET_DATASET`: đường dẫn dataset;
   - `TRUENET_DB`: file SQLite;
-  - `TRUENET_MODEL`: model Claude;
+  - `TRUENET_LLM_PROVIDER`: `auto` (mặc định: Claude trước, rồi Gemini), `claude` hoặc `gemini`;
+  - `TRUENET_MODEL` / `TRUENET_CLAUDE_MODEL`: model Claude (mặc định `claude-sonnet-5-5`);
+  - `TRUENET_GEMINI_MODEL`: model Gemini (mặc định `gemini-2.5-flash`);
   - `TRUENET_LLM=off`: tắt AI.
 
 ## 2. Cấu trúc

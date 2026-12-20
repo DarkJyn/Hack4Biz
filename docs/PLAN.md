@@ -19,7 +19,7 @@ Một sản phẩm chạy được từ đầu đến cuối trên toàn bộ 2.
 | Lưu trữ | File JSON / **SQLite** / Postgres | SQLite | Không cần cài đặt; audit và phê duyệt phải lưu bền |
 | Đăng nhập | OAuth thật / **persona giả lập qua header `X-User-Id`** | Persona | Đề cho phép giả lập tích hợp; quyền vẫn kiểm ở server |
 | Frontend | React build / **SPA thuần (HTML + JS)** | SPA thuần | Không cần build, chạy được ngay trên Windows |
-| LLM | Bắt buộc có key / **Claude nếu có key, không có thì dùng narrator tất định** | Có fallback | Giám khảo chạy được khi không có key; mọi đầu ra đều qua cùng một verifier |
+| LLM | Bắt buộc có key / **Claude hoặc Gemini nếu có key (bên kia làm dự phòng), không có thì dùng narrator tất định** | Có fallback | Giám khảo chạy được khi không có key; mọi đầu ra đều qua cùng một verifier |
 | Đối tác (cổng, sàn, hãng) | Gọi thật / **mock "partner inbox"** | Mock | Chỉ con người, sau khi đủ duyệt, mới bấm "nộp"; agent không có quyền ghi |
 
 ## 3. Kiến trúc

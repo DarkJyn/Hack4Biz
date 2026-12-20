@@ -5,9 +5,9 @@
 ## 1. Mô hình và tham số
 | Tham số | Giá trị |
 |---|---|
-| Nhà cung cấp | Anthropic Claude khi có `ANTHROPIC_API_KEY`. Không có key thì dùng **narrator tất định** (`narrate()`), cũng qua cùng bộ kiểm chứng |
-| Model | `claude-sonnet-5-5` (đổi bằng `TRUENET_MODEL`) |
-| temperature / max_tokens | 0 / 900 |
+| Nhà cung cấp | Anthropic Claude khi có `ANTHROPIC_API_KEY`, Google Gemini khi có `GEMINI_API_KEY`/`GOOGLE_API_KEY`. Chọn bằng `TRUENET_LLM_PROVIDER` (`auto`/`claude`/`gemini`); có cả hai key thì bên còn lại là dự phòng. Không có key thì dùng **narrator tất định** (`narrate()`), cũng qua cùng bộ kiểm chứng |
+| Model | Claude: `claude-sonnet-5-5` (đổi bằng `TRUENET_MODEL`); Gemini: `gemini-2.5-flash` (đổi bằng `TRUENET_GEMINI_MODEL`) |
+| temperature / max_tokens | 0 / 900 (Claude), 0 / 4096 (Gemini, gồm cả token thinking; ép đầu ra `application/json`) |
 | Tắt AI | `TRUENET_LLM=off` |
 
 ## 2. AI làm gì và không làm gì

@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from . import db, service, workflow, agent, security
 from .security import user, require_merchant_scope, require_role, PERSONAS
-from .config import ROOT, AS_OF, LLM_ENABLED, LLM_MODEL, ENGINE_VERSION
+from .config import ROOT, AS_OF, LLM_ENABLED, LLM_PROVIDERS, MODELS, ENGINE_VERSION
 from .engine import VPB
 
 from contextlib import asynccontextmanager
@@ -34,7 +34,7 @@ PID = Path(..., ge=1, le=2_000_000_000)
 @app.get('/api/health')
 def health():
     r = db.q1("SELECT * FROM runs WHERE status='done' ORDER BY id DESC LIMIT 1")
-    return dict(status='ok', as_of=AS_OF, engine_version=ENGINE_VERSION, llm='claude:' + LLM_MODEL if LLM_ENABLED else 'narrator (không có API key)', last_run=r and r['id'])
+    return dict(status='ok', as_of=AS_OF, engine_version=ENGINE_VERSION, llm=' > '.join(f'{p}:{MODELS[p]}' for p in LLM_PROVIDERS) if LLM_ENABLED else 'narrator (không có API key)', last_run=r and r['id'])
 
 @app.get('/api/personas')
 def personas(merchant_id: Optional[str] = None):

@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.environ.setdefault('TRUENET_LLM', 'off')
 from app.agent import SYSTEM_PROMPT, DRAFT_PROMPT, SECOND_OPINION_PROMPT, INJECTION
-from app.config import LLM_MODEL
+from app.config import CLAUDE_MODEL, GEMINI_MODEL
 doc = f"""# Prompt Engineering: TrueNet Agent
 
 > Sinh tự động từ `app/agent.py` bằng `python docs/gen_prompts.py`. Prompt ở đây chính là prompt chạy trong code.
@@ -10,9 +10,9 @@ doc = f"""# Prompt Engineering: TrueNet Agent
 ## 1. Mô hình và tham số
 | Tham số | Giá trị |
 |---|---|
-| Nhà cung cấp | Anthropic Claude khi có `ANTHROPIC_API_KEY`. Không có key thì dùng **narrator tất định** (`narrate()`), cũng qua cùng bộ kiểm chứng |
-| Model | `{LLM_MODEL}` (đổi bằng `TRUENET_MODEL`) |
-| temperature / max_tokens | 0 / 900 |
+| Nhà cung cấp | Anthropic Claude khi có `ANTHROPIC_API_KEY`, Google Gemini khi có `GEMINI_API_KEY`/`GOOGLE_API_KEY`. Chọn bằng `TRUENET_LLM_PROVIDER` (`auto`/`claude`/`gemini`); có cả hai key thì bên còn lại là dự phòng. Không có key thì dùng **narrator tất định** (`narrate()`), cũng qua cùng bộ kiểm chứng |
+| Model | Claude: `{CLAUDE_MODEL}` (đổi bằng `TRUENET_MODEL`); Gemini: `{GEMINI_MODEL}` (đổi bằng `TRUENET_GEMINI_MODEL`) |
+| temperature / max_tokens | 0 / 900 (Claude), 0 / 4096 (Gemini, gồm cả token thinking; ép đầu ra `application/json`) |
 | Tắt AI | `TRUENET_LLM=off` |
 
 ## 2. AI làm gì và không làm gì

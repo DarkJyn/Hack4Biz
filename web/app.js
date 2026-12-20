@@ -181,7 +181,7 @@ async function runAI(c, mode) {
     const r = await post(`/api/cases/${c.order_id}/ai`, {mode}); const s = r.shown;
     box.innerHTML = `<div class="out" id="ai-text"><b>${esc(s.headline || '')}</b>\n${esc(s.explanation || '')}${s.next_step ? `\n\n→ ${esc(s.next_step)}` : ''}</div>
       <div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div>
-      <p class="small" id="ai-status" data-status="${esc(r.status)}">Nguồn: ${r.provider === 'claude' ? 'Claude' : 'narrator tất định (chưa cấu hình API key)'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'BỊ CHẶN: câu trả lời của AI không qua kiểm chứng; đang hiện dữ kiện gốc của engine' : 'AI không phản hồi; hiện dữ kiện engine'}${r.guard_flags.length ? ` · Bộ lọc dữ liệu phát hiện nội dung giống chỉ dẫn tại ${esc(r.guard_flags.join(', '))} và coi là dữ liệu` : ''}</p>`;
+      <p class="small" id="ai-status" data-status="${esc(r.status)}">Nguồn: ${({claude: 'Claude', gemini: 'Gemini'})[r.provider] || 'narrator tất định (chưa cấu hình API key)'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'BỊ CHẶN: câu trả lời của AI không qua kiểm chứng; đang hiện dữ kiện gốc của engine' : 'AI không phản hồi; hiện dữ kiện engine'}${r.guard_flags.length ? ` · Bộ lọc dữ liệu phát hiện nội dung giống chỉ dẫn tại ${esc(r.guard_flags.join(', '))} và coi là dữ liệu` : ''}</p>`;
     const p = await api(`/api/cases/${c.order_id}`); $('#log').innerHTML = renderLog(p);
   } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
