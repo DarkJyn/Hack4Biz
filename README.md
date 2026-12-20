@@ -154,3 +154,8 @@ TRUENET_URL=http://localhost:8101 python -m pytest tests/test_adversarial.py -q
 - 367 ngoại lệ; 219 khoản đang về đúng hạn (không phải ngoại lệ).
 - Cửa hàng đang thiếu 62.569.719đ; đang giữ 17.436.254đ tiền của khách.
 - Đủ 22 mã nguyên nhân. Chi tiết theo mã: `GET /api/runs/latest` hoặc màn hình Quản trị.
+
+## Tài liệu nộp bài
+
+- `docs/submission/TrueNet_Project_Overview.pptx`: Project Overview (10 slide, có CapEx/OpEx/ROI 3 kịch bản)
+- `docs/submission/TrueNet_BRD.docx` (kèm bản PDF): Business Requirements Document
