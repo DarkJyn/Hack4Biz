@@ -20,11 +20,12 @@
 | POST | `/api/runs` | admin | — | chạy lại pipeline trên 2.400 đơn: `run_id, summary` |
 | GET | `/api/runs/latest` | admin, RM | — | lần chạy gần nhất kèm tóm tắt theo mã |
 | GET | `/api/codes` | mọi persona | — | 22 mã nguyên nhân (`root_causes.csv`) |
-| GET | `/api/merchants/{mid}/summary` | nhân sự cửa hàng (đầy đủ). RM: **dữ liệu tối thiểu** khi chưa có đồng ý (không có doanh số hay khấu trừ theo kênh, không có so sánh chi phí, không có tín hiệu AML); có đồng ý thì thêm `channels_detail` và so sánh chi phí. Admin: tối thiểu | — | chỉ số, `hero`, `channels_detail`, `channel_advice` (có phương án VPBank), `ageing`, `by_code` |
+| GET | `/api/merchants/{mid}/summary` | nhân sự cửa hàng (đầy đủ). RM: **dữ liệu tối thiểu** khi chưa có đồng ý (không có doanh số hay khấu trừ theo kênh, không có so sánh chi phí, không có tín hiệu AML); có đồng ý thì thêm `channels_detail` và so sánh chi phí. Admin: tối thiểu | — | chỉ số, `hero`, `channels_detail`, `channel_advice` (có phương án VPBank), `ageing`, `by_code`, `money_map` (cầu tiền, `check.ok` = cân 0đ), `cash_calendar` (`upcoming`, `overdue`), `fee_changes` (điểm đổi biểu phí). RM chỉ nhận `money_map`/`cash_calendar` khi có đồng ý |
 | GET | `/api/merchants/{mid}/cases` | nhân sự cửa hàng | `filter=act\|books\|wait\|all\|everything` | hàng đợi đã xếp ưu tiên: `order_id, code, tier, exposure, owner, grace, proposal_status, rule` |
 | GET | `/api/cases/{oid}` | nhân sự cửa hàng; disputes (chỉ CHARGEBACK) | — | toàn bộ hồ sơ: net, ngày, `facts`, `evidence`, `pack` (bản ghi gốc, PII đã che), `proposal`, `audit` |
 | POST | `/api/cases/{oid}/ai` | nhân sự cửa hàng | `{"mode":"explain\|draft\|inject"}` | `status (verified\|blocked\|llm_unavailable), provider, checks[6], guard_flags, shown` |
 | POST | `/api/cases/{oid}/second-opinion` | nhân sự cửa hàng | — | AI phân loại độc lập (cần API key): `agree` / `disagree` / `invalid` / `unavailable`; không bao giờ ghi đè engine |
+| POST | `/api/merchants/{mid}/ask` | nhân sự **của chính cửa hàng** (RM, admin, disputes: 403) | `{"question":""}` (≤ 500 ký tự; rỗng = bản tin) | `status (verified\|blocked\|llm_unavailable), provider, intent, checks[7], guard_flags, ai_disclosure, shown.answer` |
 | GET | `/api/ai/stats` | admin, chủ, kế toán trưởng | — | số lần gọi AI, số được kiểm chứng, số bị chặn |
 | GET | `/api/merchants/{mid}/proposals` | nhân sự cửa hàng | — | danh sách đề xuất |
 | POST | `/api/proposals/{pid}/prepare` | người lập thuộc đội phụ trách, kế toán trưởng hoặc chủ | `{"note":"", "use_ai_draft":bool}` | đề xuất ở trạng thái `prepared` |

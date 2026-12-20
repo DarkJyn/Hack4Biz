@@ -29,7 +29,7 @@ async function showLogin() {
   $('#other').innerHTML = ms.map(x => { const [id, n] = x.split('|'); return `<option value="${esc(id)}">${esc(id)} · ${esc(n)}</option>`; }).join('');
 }
 function clearPanels() {   // xóa sạch DOM của phiên trước: không để lại dữ liệu cửa hàng cũ, không trùng id phần tử
-  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#clock', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
+  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#clock', '#map', '#map-check', '#cal', '#ask-out', '#ask-presets', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
   ['#h-title', '#h-sub', '#c-title', '#c-sub'].forEach(s => { const e = $(s); if (e) e.textContent = ''; });
 }
 async function login(id) {
@@ -50,7 +50,7 @@ async function openMerchant(mid, focus) {
   const [m, all] = await Promise.all([api(`/api/merchants/${mid}/summary`), api(`/api/merchants/${mid}/cases?filter=everything`)]);
   S.m = m; S.cases = all;
   $('#asof').textContent = '02/12/2026';
-  renderHero(); renderClock(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
+  S.orderFilter = null; renderHero(); renderMap(); renderAsk(); renderCal(); renderClock(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
   const first = focus || (all.filter(c => c.tier < 4)[0] || all[0]).order_id;
   await openCase(first, !!focus);
 }
@@ -63,6 +63,61 @@ function renderHero() {
   const D = {'MCH-018': [['ORD-00047','Tiền có rủi ro'], ['ORD-02186','Không mất, không đòi'], ['PASS','Doanh thu thật ≠ tiền vào TK']], 'MCH-011': [['ORD-00373','Tiền của khách']]}[S.m.merchant_id] || [];
   $('#demos').innerHTML = D.map(([id, l]) => `<button data-demo="${id}">${esc(l)}<small>${id === 'PASS' ? esc(S.m.merchant_id) : esc(id)}</small></button>`).join('') || '<span class="small ink">Các tình huống trình diễn thuộc MCH-018 và MCH-011.</span>';
 }
+/* ---------- Mỗi đồng có địa chỉ ---------- */
+function renderMap() {
+  const M = S.m.money_map; if (!M) { $('#map-band').hidden = true; return; } $('#map-band').hidden = false;
+  const B = M.buckets, top = Math.max(M.paid, 1), btop = Math.max(M.bank_total, M.sales_in_bank, 1);
+  const row = (cls, sign, label, amt, note, ids, max) => `<div class="mrow ${cls}" ${ids && ids.length ? `data-ids="${esc(ids.join(','))}" data-label="${esc(label)}" role="button" tabindex="0" title="Xem ${ids.length} đơn"` : ''}>
+    <span class="sg">${sign}</span><span class="lb">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span><b class="num">${vnd(amt)}</b><i style="width:${Math.min(100, Math.abs(amt) / max * 100)}%"></i></div>`;
+  const left = [row('tot', '', 'Khách đã trả', M.paid, 'trên các đơn có thu tiền thành công', null, top),
+    row('', '−', 'Phí, hoa hồng, khấu trừ đúng hợp đồng', M.deductions, 'tính theo hợp đồng hiệu lực tại ngày giao dịch (Phụ lục A)', null, top),
+    row('tot', '=', 'Cửa hàng đáng nhận', M.entitled, '', null, top),
+    row('wait', '−', 'Đang về, còn trong hạn', B.in_transit.amount, `${B.in_transit.n} khoản · không cần làm gì`, B.in_transit.orders, top),
+    row('bad', '−', 'Còn thiếu, cần đòi', B.short.amount, `${B.short.n} khoản · có đội nhận việc`, B.short.orders, top),
+    B.refunded.amount ? row('', '−', 'Đã hoàn cho khách, sổ chưa đảo', B.refunded.amount, `${B.refunded.n} khoản · không phải mất`, B.refunded.orders, top) : '',
+    B.customer_money.amount ? row('cust', '+', 'Tiền của khách đang nằm ở cửa hàng', B.customer_money.amount, `${B.customer_money.n} khoản · phải trả lại, xử lý trước`, B.customer_money.orders, top) : '',
+    row('tot', '=', 'Đã về, quy về từng đơn', M.received, '', null, top),
+    M.book_only.amount ? row('bad note', '!', 'Sổ ghi đã thu nhưng không có giao dịch nào', M.book_only.amount, `${M.book_only.n} khoản · nằm ngoài tiền đáng nhận`, M.book_only.orders, top) : ''].join('');
+  const right = [row('tot', '', 'Đã về, quy về từng đơn', M.received, '', null, btop),
+    M.cash ? row('', '−', 'Tiền mặt ở két (không qua ngân hàng)', M.cash, '', null, btop) : '',
+    row('', '=', 'Đi qua ngân hàng', M.via_bank, '', null, btop),
+    M.unlinked_adjustments ? row('bad', '+', 'Khoản trừ trên payout không gắn đơn', M.unlinked_adjustments, 'ví dụ cấn trừ phí quảng cáo', null, btop) : '',
+    M.transfers_unapplied ? row('', '+', 'Chuyển khoản của khách chưa gắn đơn', M.transfers_unapplied, 'tiền đã vào, đang chờ khớp đơn', null, btop) : '',
+    row('tot', '=', 'Tiền bán hàng vào tài khoản', M.sales_in_bank, '', null, btop),
+    ...Object.entries(M.non_sales).map(([k, a]) => row(k === 'owner_capital' ? 'aml' : '', a < 0 ? '−' : '+', 'Không phải doanh thu: ' + (KIND[k] || k), Math.abs(a), '', null, btop)),
+    row('tot', '=', 'Tổng tiền trên sao kê', M.bank_total, `${M.bank_lines} dòng sao kê`, null, btop)].join('');
+  $('#map').innerHTML = `<div class="card"><h3>Từ đơn hàng</h3>${left}</div><div class="card"><h3>Đến tài khoản ngân hàng</h3>${right}</div>`;
+  const ok = M.check.ok;
+  $('#map-check').className = 'badge ' + (ok ? 'ok' : 'ko'); $('#map-check').textContent = ok ? 'Cân khớp: chênh 0đ ở cả hai đầu' : `Chưa cân: ${vnd(M.check.orders)} / ${vnd(M.check.bank)}`;
+}
+/* ---------- Lịch tiền về ---------- */
+function renderCal() {
+  const C = S.m.cash_calendar; if (!C) return;
+  const dw = d => WD[new Date(d + 'T00:00:00Z').getUTCDay()] + ' ' + d2(d);
+  const up = C.upcoming.map(d => `<div class="day"><div class="small">Hạn về ${esc(dw(d.due))}</div><b class="num">${vnd(d.amount)}</b>
+    <div class="src">${Object.entries(d.sources).map(([k, a]) => `<span>${esc(k)} ${vnd(a)}</span>`).join('')}</div>
+    <div class="small">${d.orders.map(o => `<button class="lnk" data-o="${esc(o)}">${esc(o)}</button>`).join(' ')}</div>
+    <div class="small">Chưa về sau ${esc(d2(d.recheck_after))} mới hỏi nhà cung cấp</div></div>`).join('') || '<p class="small">Không có khoản nào đang về.</p>';
+  const od = C.overdue.slice(0, 8).map(o => `<button class="late" data-o="${esc(o.order_id)}"><span><b>${esc(o.order_id)}</b> · ${esc(NAME[o.code])}</span><span class="num pos">${vnd(o.amount)}</span><span class="small">trễ ${o.late_bd} ngày LV · ${esc(TEAM[o.owner] || '')}</span></button>`).join('');
+  $('#cal').innerHTML = `<div><h3 class="ct">Sắp về: không cần làm gì</h3><div class="days">${up}</div></div>
+    <div><h3 class="ct">Đã trễ: cần người xử lý (${C.overdue.length})</h3><div class="lates">${od || '<p class="small">Không có khoản trễ.</p>'}</div>${C.overdue.length > 8 ? `<button class="lnk" data-ids="${esc(C.overdue.map(o => o.order_id).join(','))}" data-label="Khoản đã trễ">Xem cả ${C.overdue.length} khoản trễ</button>` : ''}</div>`;
+}
+/* ---------- Hỏi TrueNet ---------- */
+const PRESETS = [['Bản tin tiền hôm nay', ''], ['Khi nào tiền về?', 'Khi nào tiền về?'], ['Tôi đang thiếu bao nhiêu, đòi ai?', 'Tôi đang thiếu bao nhiêu, đòi ai?'], ['Có tiền của khách phải trả lại không?', 'Có tiền của khách phải trả lại không?'], ['Kênh nào nên đổi?', 'Kênh nào phí cao, nên đổi không?'], ['Doanh thu thật để vay vốn?', 'Doanh thu thật để vay vốn là bao nhiêu?']];
+function renderAsk() {
+  $('#ask-presets').innerHTML = PRESETS.map(([l, q]) => `<button data-ask="${esc(q || ' ')}">${esc(l)}</button>`).join('');
+  $('#ask-form').onsubmit = e => { e.preventDefault(); const q = $('#ask-q').value.trim(); if (q) askTrueNet(q); };
+}
+async function askTrueNet(q) {
+  const box = $('#ask-out'); q = q.trim(); box.innerHTML = '<p class="small">TrueNet đang đọc bảng sự thật của cửa hàng…</p>';
+  try {
+    const r = await post(`/api/merchants/${S.m.merchant_id}/ask`, {question: q}), s = r.shown;
+    const txt = esc(s.answer).replace(/\bORD-\d{5}\b/g, o => `<button class="lnk" data-o="${o}">${o}</button>`);
+    box.innerHTML = `<div class="out" id="ask-text">${q ? `<div class="small">Bạn hỏi: ${esc(q)}</div>` : ''}${txt}</div>
+      <div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div>
+      <p class="small" id="ask-status" data-status="${esc(r.status)}">Bạn đang trao đổi với AI. Nguồn: ${({claude: 'Claude', gemini: 'Gemini'})[r.provider] || 'trả lời tất định từ engine (không gửi dữ liệu ra ngoài)'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'câu trả lời của AI BỊ CHẶN vì không qua kiểm chứng; đang hiện câu trả lời tất định' : 'AI không phản hồi; hiện câu trả lời tất định'}${r.guard_flags.length ? ' · ' + esc(r.guard_flags.join(', ')) : ''}</p>`;
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
 function renderClock() {
   const O = S.cases.filter(c => c.grace && ((c.tier <= 2 && c.exposure !== 0) || c.code === 'IN_TRANSIT'));
   const t0 = Date.parse('2026-09-01'), t1 = Date.parse('2026-12-10'), x = d => Math.max(1, Math.min(99, (Date.parse(d) - t0) / (t1 - t0) * 100));
@@ -73,9 +128,9 @@ function renderClock() {
   $('#clock').innerHTML = h;
 }
 const FIL = [['act','Cần làm',c => c.tier <= 2], ['books','Chỉ sửa sổ',c => c.tier === 3], ['wait','Đang về',c => c.tier === 4], ['all','Tất cả ngoại lệ',c => c.tier <= 4]];
-function renderFilters() { $('#filters').innerHTML = FIL.map(([k, l, f]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${l} · ${S.cases.filter(f).length}</button>`).join(''); }
+function renderFilters() { $('#filters').innerHTML = (S.orderFilter ? `<button data-f="clear" aria-pressed="true" id="of-clear">${esc(S.orderFilter.label)} · ${S.orderFilter.ids.length} ✕</button>` : '') + FIL.map(([k, l, f]) => `<button data-f="${k}" aria-pressed="${!S.orderFilter && S.filter === k}">${l} · ${S.cases.filter(f).length}</button>`).join(''); }
 async function renderQueue() {
-  const rows = await api(`/api/merchants/${S.m.merchant_id}/cases?filter=${S.filter}`);
+  const rows = S.orderFilter ? S.cases.filter(c => S.orderFilter.ids.includes(c.order_id)).sort((a, b) => a.tier - b.tier || Math.abs(b.exposure) - Math.abs(a.exposure)) : await api(`/api/merchants/${S.m.merchant_id}/cases?filter=${S.filter}`);
   $('#queue tbody').innerHTML = rows.map(c => `<tr data-o="${esc(c.order_id)}"><td><span class="pill ${P(c)}">${P(c)}</span></td><td><b>${esc(c.order_id)}</b><div class="small">${esc(c.channel)} · ${esc(c.rail || '')}</div></td><td>${esc(NAME[c.code])}</td><td class="num ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}">${esc(vnd(c.exposure))}</td><td>${esc(TEAM[c.owner] || '—')}</td><td class="small">${esc(PST[c.proposal_status] || (c.tier === 4 ? 'Không cần làm gì' : '—'))}</td></tr>`).join('') || '<tr><td colspan="6">Không có khoản nào.</td></tr>';
 }
 
@@ -201,7 +256,7 @@ function renderRails() {
   $('#rails').innerHTML = S.m.channel_advice.map(a => { const c = det[a.rail], k = a.compare; return `<div class="rail" data-rail="${esc(a.rail)}"><div><h3>${esc(a.rail)}</h3><div class="small">${c ? c.orders + ' đơn · ' + esc(c.main_channel) : 'chưa dùng'}</div></div>
     <div>${c ? `<div class="small">Phí hiệu dụng <b class="num" style="color:var(--ink)">${c.effective_fee_pct}%</b>${c.fee_basis === 'contract' ? ' (theo hợp đồng)' : ''}</div><div class="bar"><i style="width:${Math.min(c.effective_fee_pct, 15) / max * 100}%"></i></div>
     <div class="small">Tiền về sau ~${c.avg_settle_bd ?? '—'} ngày LV · ${c.exceptions} ngoại lệ · thiếu ${esc(vnd(c.open_short))}${c.match_rate != null ? ' · khớp ' + c.match_rate + '%' : ''}</div>` : ''}</div>
-    <div><div class="dec ${a.decision === 'keep' ? 'keep' : 'change'}">${DEC[a.decision]}: ${esc(a.top)}</div><div class="small">${esc(a.why)}</div>
+    <div><div class="dec ${a.decision === 'keep' ? 'keep' : 'change'}">${DEC[a.decision]}: ${esc(a.top)}</div><div class="small">${esc(a.why)}</div>${(S.m.fee_changes || []).filter(f => f.rail === a.rail).map(f => `<div class="fchg ${f.verdict === 'contract_change' ? '' : 'bad'}"><b>Thuật toán phát hiện đổi biểu phí:</b> ${esc(f.note)}</div>`).join('')}
     ${a.vpbank ? `<div class="vpb" style="margin-top:8px"><b>Phương án VPBank gần nhất: ${esc(a.vpbank)}</b><br>${esc(a.vpbank_rank)}
       ${k ? `<table style="margin-top:6px;font-size:13px"><tr><th></th><th>Hiện tại</th><th>VPBank</th></tr><tr><td>Chi phí trên doanh số kỳ</td><td class="num">${vnd(k.cost_current)}</td><td class="num">${vnd(k.cost_vpbank)}</td></tr><tr><td>Tiền về (ngày LV)</td><td class="num">${esc(k.settle_current)}</td><td class="num">${esc(k.settle_vpbank)}</td></tr></table>
       <div class="small">Phí: ${esc(k.rate_note)} · Quyết toán: ${esc(k.settle_note)} · Nguồn: ${k.sources.map((u, i) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">[${i + 1}]</a>`).join(' ')}</div>` : ''}</div>` : `<div class="small" style="margin-top:8px">${esc(a.vpbank_rank || '')}</div>`}</div></div>`; }).join('');
@@ -257,14 +312,17 @@ async function openAdmin() {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp]'); if (!t) return;
+  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp],[data-ids],[data-ask]'); if (!t) return;
   if (t.dataset.login) login(t.dataset.login);
-  else if (t.dataset.f) { S.filter = t.dataset.f; renderFilters(); renderQueue(); }
+  else if (t.dataset.f) { S.orderFilter = null; if (t.dataset.f !== 'clear') S.filter = t.dataset.f; renderFilters(); renderQueue(); }
+  else if (t.dataset.ids) { S.orderFilter = {label: t.dataset.label, ids: t.dataset.ids.split(',')}; renderFilters(); await renderQueue(); $('#queue-band').scrollIntoView({behavior: 'smooth'}); }
+  else if (t.dataset.ask) askTrueNet(t.dataset.ask);
   else if (t.dataset.demo) { if (t.dataset.demo === 'PASS') $('#pass-band').scrollIntoView({behavior: 'smooth'}); else openCase(t.dataset.demo); }
   else if (t.dataset.m) bankDetail(t.dataset.m);
   else if (t.dataset.dp) openCase(t.dataset.dp, true, '#dp-case');
   else if (t.dataset.o) openCase(t.dataset.o);
 });
+document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.mrow[data-ids]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
 $('#logout').onclick = () => { try { sessionStorage.removeItem('truenet_user'); } catch (e) {} S.u = null; S.m = null; clearPanels(); showLogin(); };
 $('#otherGo').onclick = () => login(`${$('#otherRole').value}-${$('#other').value}`);
 $('#rerun').onclick = async () => { $('#rerun').disabled = true; try { const r = await post('/api/runs'); toast(`Đã chạy lại: ${r.summary.orders} đơn trong ${r.summary.seconds}s`); openAdmin(); } catch (e) { toast(e.message); } $('#rerun').disabled = false; };

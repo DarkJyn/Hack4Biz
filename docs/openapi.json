@@ -510,6 +510,65 @@
     }
    }
   },
+  "/api/merchants/{mid}/ask": {
+   "post": {
+    "summary": "Ask",
+    "description": "Hỏi TrueNet: hỏi đáp/bản tin trên bảng sự thật của ĐÚNG cửa hàng người hỏi; mọi câu trả lời qua verify_ask.",
+    "operationId": "ask_api_merchants__mid__ask_post",
+    "parameters": [
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Mid"
+      }
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "X-User-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AskReq",
+        "default": {
+         "question": ""
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/merchants/{mid}/proposals": {
    "get": {
     "summary": "Proposals",
@@ -1161,6 +1220,18 @@
     },
     "type": "object",
     "title": "AIReq"
+   },
+   "AskReq": {
+    "properties": {
+     "question": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Question",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "AskReq"
    },
    "ConsentReq": {
     "properties": {

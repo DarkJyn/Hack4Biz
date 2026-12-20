@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import db, service, workflow, agent, security
+from . import db, service, workflow, agent, security, ask as askmod
 from .security import user, require_merchant_scope, require_role, PERSONAS
 from .config import ROOT, AS_OF, LLM_ENABLED, LLM_PROVIDERS, MODELS, ENGINE_VERSION
 from .engine import VPB
@@ -86,7 +86,7 @@ def summary(mid: str, u=Depends(user)):
         # không có đồng ý: chỉ quyết định + sản phẩm, không có con số (tránh suy ra doanh số từ phí % và chi phí VND)
         out['channel_advice'] = m['channel_advice'] if consent else [dict(rail=a['rail'], decision=a['decision'], top=re.sub(r'~?[\d.,]+\s*đ', '…', a['top']), vpbank=a['vpbank'], vpbank_rank=None, why=None, compare=None) for a in m['channel_advice']]
         out['consent'] = consent
-        if consent: out['channels_detail'] = m['channels_detail']
+        if consent: out['channels_detail'] = m['channels_detail']; out['money_map'] = m['money_map']; out['cash_calendar'] = m['cash_calendar']
         db.audit(f"{u['name']} [{u['id']}]", u['role'], 'rm_view_summary', mid, detail='có đồng ý' if consent else 'không có đồng ý: dữ liệu tối thiểu')
         return out
     return m
@@ -146,6 +146,23 @@ def ai_stats(u=Depends(user)):
     else: rows = db.q("SELECT mode, provider, status, COUNT(*) n FROM ai_calls WHERE merchant_id=? GROUP BY mode, provider, status ORDER BY mode", (u['merchant_id'],))
     tot = sum(r['n'] for r in rows); blocked = sum(r['n'] for r in rows if r['status'] == 'blocked')
     return dict(total=tot, blocked=blocked, verified=sum(r['n'] for r in rows if r['status'] == 'verified'), breakdown=rows)
+
+class AskReq(BaseModel): question: str = Field('', max_length=500)
+@app.post('/api/merchants/{mid}/ask')
+def ask(mid: str, body: AskReq = Body(default=AskReq()), u=Depends(user)):
+    """Hỏi TrueNet: hỏi đáp/bản tin trên bảng sự thật của ĐÚNG cửa hàng người hỏi; mọi câu trả lời qua verify_ask."""
+    if require_merchant_scope(u, mid) != 'full': raise HTTPException(403, 'Hỏi TrueNet chỉ dành cho nhân sự của cửa hàng')
+    m = _summary(mid); cs = service.cases_of(mid)
+    names = {r['root_cause_code']: r['name_vi'] for r in service.codes()}
+    props = {p['order_id']: p['status'] for p in db.q("SELECT order_id,status FROM proposals WHERE merchant_id=?", (mid,))}
+    F = askmod.facts(m, cs, names, props)
+    res = askmod.run(F, body.question, mid, {c['order_id'] for c in cs})
+    blocked = res.pop('blocked_output', None)
+    db.x("INSERT INTO ai_calls(ts,actor,order_id,mode,provider,status,checks,output,merchant_id) VALUES(?,?,?,?,?,?,?,?,?)",
+         (db.now(), u['id'], None, 'ask', res['provider'], res['status'], json.dumps(res['checks'], ensure_ascii=False),
+          json.dumps({'question': body.question[:500], 'output': blocked or res['shown']}, ensure_ascii=False), mid))
+    db.audit(f"{u['name']} [{u['id']}]", u['role'], 'ai_ask', mid, detail=f"{res['provider']}: {res['status']} ({res['intent']})" + (f"; cờ: {', '.join(res['guard_flags'])}" if res['guard_flags'] else ''))
+    return res
 
 # ---------- đề xuất & phê duyệt ----------
 @app.get('/api/merchants/{mid}/proposals')

@@ -30,9 +30,26 @@
   <div><div class="small ink" style="margin-bottom:6px">Bốn tình huống trình diễn</div><div class="chips" id="demos"></div></div>
 </div></section>
 
+<section class="band" id="map-band"><div class="w">
+  <div class="head"><div><h2>Mỗi đồng có địa chỉ</h2>
+  <p>Từ tiền khách trả tới tiền vào tài khoản: mỗi đồng đều có chỗ, có lý do và có đơn chứng minh. Hai phép kiểm tổng bằng code phải ra 0đ. Bấm một dòng để xem đúng các đơn tạo nên con số đó.</p></div><span id="map-check" class="badge"></span></div>
+  <div class="map" id="map"></div>
+</div></section>
+
+<section class="band" id="ask-band"><div class="w">
+  <div class="head"><div><h2>Hỏi TrueNet</h2>
+  <p>Hỏi bằng tiếng Việt về tiền của cửa hàng. AI chỉ được dùng số liệu engine đã tính cho riêng cửa hàng này; mọi số tiền và mã đơn trong câu trả lời được kiểm chứng trước khi hiện ra. AI không tự hoàn tiền, gửi khiếu nại hay ghi sổ.</p></div></div>
+  <div class="chips dark" id="ask-presets"></div>
+  <form class="row" id="ask-form" style="margin-top:10px"><input id="ask-q" maxlength="500" placeholder="Ví dụ: Tuần này tôi cần đòi ai, bao nhiêu?" aria-label="Câu hỏi cho TrueNet"><button class="pri" type="submit">Hỏi</button></form>
+  <div id="ask-out" aria-live="polite"></div>
+</div></section>
+
 <section class="band"><div class="w">
-  <div class="head"><div><h2>Đồng hồ tiền: đơn nào đã trễ, đơn nào chỉ đang về</h2>
-  <p>Mỗi chấm là một khoản đang mở, đặt tại ngày hết ân hạn theo hợp đồng và lịch làm việc. Bên trái vạch chốt là tiền đã trễ cần hành động; bên phải là tiền đang về, không đòi, không báo mất.</p></div></div>
+  <div class="head"><div><h2>Lịch tiền về</h2>
+  <p>Khoản còn trong hạn được xếp theo ngày phải về. Chưa tới mốc kiểm tra lại thì không đòi, không ghi mất. Khoản đã trễ nằm ở cột phải, kèm đội phải xử lý.</p></div></div>
+  <div class="cal" id="cal"></div>
+  <h3 style="margin:26px 0 10px">Đồng hồ tiền: đơn nào đã trễ, đơn nào chỉ đang về</h3>
+  <p class="small" style="margin:0 0 10px">Mỗi chấm là một khoản đang mở, đặt tại ngày hết ân hạn theo hợp đồng và lịch làm việc. Bên trái vạch chốt là tiền đã trễ cần hành động; bên phải là tiền đang về, không đòi, không báo mất.</p>
   <div class="clock" id="clock"></div>
 </div></section>
 

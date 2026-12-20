@@ -51,7 +51,7 @@ class Engine:
         self.ref2oid = dict(zip(self.o.ref, self.o.order_id))
         # tin mã phía cổng khi OMS gắn nhầm
         self.p['true_oid'] = self.p.provider_order_ref.map(self.ref2oid).fillna(self.p.order_id)
-        t2o = dict(zip(self.p.provider_txn_id, self.p.true_oid))
+        t2o = {k: v for k, v in zip(self.p.provider_txn_id, self.p.true_oid) if pd.notna(k)}   # bỏ mã rỗng: dòng điều chỉnh không gắn đơn không được rơi vào đơn có payment thiếu mã
         self.sl['oid'] = self.sl.channel_order_ref.map(self.ref2oid).fillna(self.sl.provider_txn_id.map(t2o))
         self.st_bank = self.st.merge(self.bs[['end_to_end_id', 'statement_line_id', 'booking_date', 'amount_vnd']],
                                      left_on='bank_reference', right_on='end_to_end_id', how='left', suffixes=('', '_bank'))
@@ -428,7 +428,115 @@ class Engine:
                             aml_signals=[dict(line=r.statement_line_id, date=r.booking_date, amount=int(r.amount_vnd), note='Nạp vốn chủ sở hữu, không phải doanh thu; ghi nhận & phân loại, loại khỏi doanh thu đã xác minh')
                                          for _, r in n[n.kind == 'owner_capital'].iterrows()])
             out[mid]['verified_revenue'] = self.verified_revenue(g, out[mid])
+            out[mid]['money_map'] = self.money_map(g, mid, out[mid])
+            out[mid]['cash_calendar'] = self.cash_calendar(g)
+            out[mid]['fee_changes'] = self.fee_changes(g)
             out[mid]['channel_advice'] = advise(out[mid])
+        return out
+
+    # ---------- MONEY MAP: mỗi đồng có địa chỉ ----------
+    # Nhóm của từng đơn: dựa trên mã nguyên nhân engine đã gắn và chiều số lệch, không dựa trên chữ mô tả.
+    CUSTOMER_MONEY = ('DUPLICATE_CAPTURE', 'CANCEL_NOT_REFUNDED')
+    def money_map(self, g, mid, mv):
+        """Cầu tiền của một cửa hàng, cân đến từng đồng ở hai đầu:
+        (1) phía đơn: khách đã trả -> phí đúng hợp đồng -> đáng nhận -> {đang về, còn thiếu, đã hoàn khách} -> đã về quy về đơn;
+        (2) phía sao kê: đã về qua ngân hàng + điều chỉnh không gắn đơn + chuyển khoản chưa gắn đơn + khoản ngoài doanh thu = tổng sao kê.
+        Mọi số là tổng của kết quả engine; hai phép kiểm tổng phải ra 0đ."""
+        B = {k: dict(amount=0, n=0, orders=[]) for k in ('in_transit', 'short', 'refunded', 'customer_money', 'other')}
+        def put(k, amt, oid):
+            if amt: B[k]['amount'] += int(amt); B[k]['n'] += 1; B[k]['orders'].append(oid)
+        paid = entitled = received = cash = 0; book_only = dict(amount=0, n=0, orders=[])
+        for r in g.itertuples():
+            act = int(r.actual_received or 0)
+            if r.root_cause == 'CASH_DRAWER_SHORT': act -= int(r.exposure)      # POS ghi đủ, két thiếu: phần thiếu chưa hề vào tay
+            if r.rail == 'CASH': cash += act
+            if pd.isna(r.net_reference):
+                if r.exposure > 0: book_only['amount'] += int(r.exposure); book_only['n'] += 1; book_only['orders'].append(r.order_id)
+                received += act
+                if act: put('other', -act, r.order_id)
+                continue
+            cancelled = r.root_cause == 'CANCEL_NOT_REFUNDED'
+            net = 0 if cancelled else int(r.net_reference)      # đơn đã hủy: cửa hàng không được hưởng gì, mọi đồng đã về là của khách
+            paid += 0 if cancelled else int(r.customer_payable); entitled += net; received += act
+            d = net - act
+            if r.root_cause == 'IN_TRANSIT': put('in_transit', d, r.order_id)
+            elif r.root_cause in self.CUSTOMER_MONEY: put('customer_money', -d, r.order_id)
+            elif r.root_cause == 'REFUND_NOT_SYNCED': put('refunded', d, r.order_id)
+            elif d > 0 and r.exposure > 0: put('short', d, r.order_id)
+            elif d: put('other', d, r.order_id)
+        orders_side = entitled - B['in_transit']['amount'] - B['short']['amount'] - B['refunded']['amount'] + B['customer_money']['amount'] - B['other']['amount']
+        bs = self.bs[self.bs.merchant_id == mid]; bank_total = int(bs.amount_vnd.sum())
+        ns = mv['credits']['non_sales']; adj = int(mv['credits']['unlinked_adjustments'])
+        transfer = int(ns.get('customer_transfer_unreferenced', 0))
+        via_bank = received - cash
+        sales_in = via_bank + adj + transfer
+        non_sales = {k: int(v) for k, v in ns.items() if k not in ('customer_transfer_unreferenced', 'chargeback')}
+        bank_side = sales_in + sum(non_sales.values())
+        for b in B.values(): b['orders'] = sorted(b['orders'])
+        return dict(
+            paid=paid, deductions=paid - entitled, entitled=entitled, buckets=B, received=received, cash=cash, via_bank=via_bank,
+            unlinked_adjustments=adj, transfers_unapplied=transfer, sales_in_bank=sales_in, non_sales=non_sales, bank_total=bank_total,
+            bank_lines=int(len(bs)), book_only=book_only,
+            check=dict(orders=received - orders_side, bank=bank_total - bank_side,
+                       ok=received == orders_side and bank_total == bank_side))
+
+    def cash_calendar(self, g):
+        """Lịch tiền về: khoản trong hạn theo ngày hạn payout (và mốc kiểm tra lại = hết ân hạn); khoản đã trễ theo đội nhận việc."""
+        w = g[g.root_cause == 'IN_TRANSIT']; days = []
+        for (due, grace), h in w.groupby(['internal_date', 'grace_until']):
+            src = h.groupby('rail').net_reference.sum()
+            days.append(dict(due=due, recheck_after=grace, amount=int(h.net_reference.sum()), n=len(h), orders=sorted(h.order_id),
+                             sources={k: int(v) for k, v in src.items()}))
+        late = g[(g.is_exception == 1) & (g.exposure > 0) & g.grace_until.notna()]
+        overdue = [dict(order_id=r.order_id, code=r.root_cause, amount=int(r.exposure), owner=r.owner, late_bd=int(r.ageing_bd), due=r.internal_date)
+                   for r in late.sort_values('ageing_bd', ascending=False).itertuples()]
+        return dict(as_of=CUTOFF.isoformat(), upcoming=sorted(days, key=lambda d: d['due']), overdue=overdue)
+
+    # ---------- PHÁT HIỆN ĐỔI BIỂU PHÍ (thuật toán điểm gãy, không đọc hợp đồng khi dò) ----------
+    @staticmethod
+    def change_point(xs, min_side=2, min_gap=5, min_gain=0.5, cap=50):
+        """Tách chuỗi bps theo thời gian thành 2 đoạn bằng tổng sai lệch tuyệt đối quanh trung vị (L1, bền với ngoại lai như phí vượt
+        hay phí cố định trên đơn nhỏ). Trả về (chỉ số tách, trung vị trước, trung vị sau) hoặc None nếu không có điểm gãy đủ mạnh."""
+        import statistics as st
+        n = len(xs)
+        if n < 2 * min_side: return None
+        cost = lambda a: sum(min(abs(x - st.median(a)), cap) for x in a)     # sai lệch bị chặn trên: một khoản phí vượt đơn lẻ không che được điểm gãy
+        base = cost(xs); best = None
+        for k in range(min_side, n - min_side + 1):
+            c = cost(xs[:k]) + cost(xs[k:])
+            if best is None or c < best[0]: best = (c, k)
+        c, k = best; a, b = st.median(xs[:k]), st.median(xs[k:])
+        # tinh chỉnh ranh giới: điểm sát ranh giới thuộc về đoạn có trung vị gần nó hơn
+        while k < n - 1 and abs(xs[k] - a) < abs(xs[k] - b): k += 1
+        while k > 1 and abs(xs[k - 1] - b) < abs(xs[k - 1] - a): k -= 1
+        if abs(b - a) < min_gap or (base - c) < min_gain * base: return None
+        # ranh giới ngày lấy từ quan sát 'sạch' gần nhất mỗi bên (bỏ ngoại lai như phí vượt đơn lẻ)
+        j = next((i for i in range(k, n) if abs(xs[i] - b) < cap), k); i0 = next((i for i in range(j - 1, -1, -1) if abs(xs[i] - a) < cap), k - 1)
+        return j, a, b, i0
+
+    def fee_changes(self, g):
+        """Với mỗi (nhà cung cấp, tuyến) của cửa hàng: bps phí thực trừ theo ngày giao dịch -> điểm gãy -> đối chiếu hợp đồng."""
+        f = self.sl[(self.sl.line_type == 'payment_fee') & self.sl.oid.isin(g.order_id)]
+        if f.empty: return []
+        d = g.set_index('order_id'); f = f.assign(rail=f.oid.map(d.rail), t=f.oid.map(d.order_time), base=f.oid.map(d.customer_payable))
+        out = []
+        mid = g.merchant_id.iloc[0]
+        for (prov, rail), h in f[f.base > 0].groupby(['provider_code', 'rail']):
+            h = h.sort_values(['t', 'line_id'])
+            # chỉ trừ phần phí cố định (VND/giao dịch) của hợp đồng tại ngày đó để còn lại phần %; không dùng bps hợp đồng khi dò
+            fx = [int(k.fixed_fee_vnd) if (k := self.contract(mid, rail, str(t)[:10], prov)) is not None else 0 for t in h.t]
+            xs = [round((-a - c) / b * 1e4) for a, b, c in zip(h.amount_vnd, h.base, fx)]
+            cp = self.change_point(xs)
+            if not cp: continue
+            k, a, b, i0 = cp; day = str(h.t.iloc[k])[:10]; prev = str(h.t.iloc[i0])[:10]
+            ks = self.c[(self.c.merchant_id == mid) & (self.c.rail_code == rail) & (self.c.effective_from > prev) & (self.c.effective_from <= day)]
+            kn = ks.iloc[0] if len(ks) else None
+            match = kn is not None and int(kn.percent_bps + kn.payment_fee_bps) == int(b)
+            out.append(dict(provider=prov, rail=rail, before_bps=int(a), after_bps=int(b), from_date=day, last_before=prev, n_before=k, n_after=len(xs) - k,
+                            contract=kn.contract_id if kn is not None else None, contract_from=kn.effective_from if kn is not None else None,
+                            verdict='contract_change' if match else 'unexplained',
+                            note=(f"Phí {prov} đổi từ {int(a)} lên {int(b)} bps từ khoảng {day} ({k} giao dịch trước, {len(xs) - k} sau); khớp hợp đồng {kn.contract_id} hiệu lực {kn.effective_from}: đúng hợp đồng, sổ nội bộ phải dùng biểu mới"
+                                  if match else f"Phí {prov} đổi từ {int(a)} sang {int(b)} bps từ khoảng {day} nhưng KHÔNG có hợp đồng mới tương ứng: đề nghị đối chiếu và khiếu nại phần vượt")))
         return out
 
     def verified_revenue(self, g, mv):

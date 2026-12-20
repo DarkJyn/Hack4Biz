@@ -1,6 +1,13 @@
 import os
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
+# Nạp biến từ file .env ở gốc repo (không ghi đè biến môi trường đã đặt). File .env không đưa lên git.
+_ENV = ROOT / ".env"
+if _ENV.exists() and os.getenv('TRUENET_DOTENV', 'on') != 'off':   # test đặt TRUENET_DOTENV=off để không nạp key thật
+    for _line in _ENV.read_text(encoding="utf-8").splitlines():
+        _k, _sep, _v = _line.strip().partition("=")
+        if _sep and _k and not _k.startswith("#"):
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 DATASET_DIR = Path(os.getenv("TRUENET_DATASET", ROOT / "data" / "dataset"))
 DB_PATH = Path(os.getenv("TRUENET_DB", ROOT / "data" / "truenet.db"))
 AS_OF = "2026-12-02"                       # ngày chốt theo Phụ lục A

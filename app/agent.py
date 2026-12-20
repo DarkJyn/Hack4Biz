@@ -174,7 +174,8 @@ def call_claude(prompt, system=None):
 def call_gemini(prompt, system=None):
     from google import genai
     from google.genai import types
-    r = genai.Client(api_key=GEMINI_API_KEY).models.generate_content(
+    client = genai.Client(api_key=GEMINI_API_KEY)  # giữ tham chiếu, nếu không client bị đóng trước khi gửi
+    r = client.models.generate_content(
         model=GEMINI_MODEL, contents=prompt,
         # max_output_tokens rộng hơn Claude vì model Gemini có "thinking" tính chung vào hạn mức đầu ra
         config=types.GenerateContentConfig(system_instruction=system or SYSTEM_PROMPT, temperature=0, max_output_tokens=4096,

@@ -4,3 +4,4 @@ __pycache__/
 data/truenet.db
 .pytest_cache/
 .tmp/
+.env
