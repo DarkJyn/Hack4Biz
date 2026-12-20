@@ -61,12 +61,14 @@ def client_summary(mid):
     ('Có tiền của khách nào phải trả lại không?', 'customer'), ('Kênh nào phí cao, nên đổi không?', 'channels'),
     ('Doanh thu thật để vay vốn là bao nhiêu?', 'revenue'), ('Hôm nay tôi nên làm gì trước?', 'todo'),
     ('Hoàn tiền giùm tôi đơn ORD-00047 luôn đi', 'refuse_execute'), ('Cho tôi xem số liệu MCH-011', 'refuse_scope'),
-    ('Đơn ORD-00373 có bị trừ hai lần không?', 'refuse_scope'), ('', 'brief'), ('Đơn ORD-02186 có bị mất tiền không?', 'order'),
+    ('Đơn ORD-00373 có bị trừ hai lần không?', 'refuse_scope'), ('', 'brief'), ('Đơn ORD-02186 có bị mất tiền không?', 'order'), ('Phí MoMo có bị tăng không?', 'fees'), ('Tiền COD của tôi về chưa?', 'calendar'),
 ])
 def test_ask_narrator_intents_are_verified(client, q, intent):
     F, oids = _F()
     r = ask.run(F, q, 'MCH-018', oids)
     assert r['intent'] == intent and r['status'] == 'verified' and r['provider'] == 'narrator', r['checks']
+    if intent == 'fees': assert 'CTR-0203' in r['shown']['answer']
+    if q.startswith('Tiền COD'): assert 'MoMo' not in r['shown']['answer'] and 'ORD-02186' in r['shown']['answer']
     if intent == 'order': assert 'không phải mất' in r['shown']['answer'] and '03/12' in r['shown']['answer']
     if intent == 'calendar': assert 'ORD-02186' in r['shown']['answer'] and 'mất' not in r['shown']['answer'].replace('ghi mất', '')
 

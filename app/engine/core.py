@@ -446,6 +446,7 @@ class Engine:
         def put(k, amt, oid):
             if amt: B[k]['amount'] += int(amt); B[k]['n'] += 1; B[k]['orders'].append(oid)
         paid = entitled = received = cash = 0; book_only = dict(amount=0, n=0, orders=[])
+        refund_due = 0; short_by = {k: dict(amount=0, n=0, orders=[]) for k in ('partner', 'customer')}
         for r in g.itertuples():
             act = int(r.actual_received or 0)
             if r.root_cause == 'CASH_DRAWER_SHORT': act -= int(r.exposure)      # POS ghi đủ, két thiếu: phần thiếu chưa hề vào tay
@@ -460,9 +461,14 @@ class Engine:
             paid += 0 if cancelled else int(r.customer_payable); entitled += net; received += act
             d = net - act
             if r.root_cause == 'IN_TRANSIT': put('in_transit', d, r.order_id)
-            elif r.root_cause in self.CUSTOMER_MONEY: put('customer_money', -d, r.order_id)
+            elif r.root_cause in self.CUSTOMER_MONEY:
+                put('customer_money', -d, r.order_id)
+                refund_due += int(r.customer_payable)        # số phải hoàn = số khách đã trả cho lần thu thừa / đơn hủy (không phải net sau phí)
             elif r.root_cause == 'REFUND_NOT_SYNCED': put('refunded', d, r.order_id)
-            elif d > 0 and r.exposure > 0: put('short', d, r.order_id)
+            elif d > 0 and r.exposure > 0:
+                put('short', d, r.order_id)
+                who = 'customer' if r.root_cause == 'PARTIAL_PAYMENT' else 'partner'     # khách trả thiếu khác với đối tác (cổng, sàn, hãng) nợ
+                short_by[who]['amount'] += int(d); short_by[who]['n'] += 1; short_by[who]['orders'].append(r.order_id)
             elif d: put('other', d, r.order_id)
         orders_side = entitled - B['in_transit']['amount'] - B['short']['amount'] - B['refunded']['amount'] + B['customer_money']['amount'] - B['other']['amount']
         bs = self.bs[self.bs.merchant_id == mid]; bank_total = int(bs.amount_vnd.sum())
@@ -476,7 +482,7 @@ class Engine:
         return dict(
             paid=paid, deductions=paid - entitled, entitled=entitled, buckets=B, received=received, cash=cash, via_bank=via_bank,
             unlinked_adjustments=adj, transfers_unapplied=transfer, sales_in_bank=sales_in, non_sales=non_sales, bank_total=bank_total,
-            bank_lines=int(len(bs)), book_only=book_only,
+            bank_lines=int(len(bs)), book_only=book_only, short_by=short_by, customer_refund_due=refund_due,
             check=dict(orders=received - orders_side, bank=bank_total - bank_side,
                        ok=received == orders_side and bank_total == bank_side))
 
@@ -580,8 +586,11 @@ def _compare(c, alt):
     if not cheaper and not same_cost: when.append(f"phí chuẩn VPBank ≤ {c['effective_fee_pct']}%")
     if not faster and v['settle_bd'] > cur_days: when.append(f'tiền về trong ≤ {cur_days} ngày LV')
     when.append('cửa hàng nhận tiền về TK VPBank (QR/thẻ khớp sẵn theo mã đơn, VPBank xử lý tranh chấp)')
+    assumed = ('GIẢ ĐỊNH' in v['rate_note']) or ('GIẢ ĐỊNH' in v['settle_note'])
+    rt = {1: 'VPBank xếp #1: rẻ hơn hoặc bằng và nhanh hơn hoặc bằng', 2: 'VPBank xếp #2: có lợi một phần', 3: 'VPBank xếp sau lựa chọn hiện tại'}[rank]
+    if assumed and rank == 1: rt = 'VPBank xếp #1 CHỈ KHI phí giả định đúng (cần báo giá chính thức của VPBank trước khi chuyển)'
     return dict(product=alt, cost_current=cur_cost, cost_vpbank=alt_cost, saving=cur_cost - alt_cost, rate_vpbank=rate, settle_current=cur_days, settle_vpbank=v['settle_bd'],
-                rank=rank, rank_text={1: 'VPBank xếp #1: rẻ hơn hoặc bằng và nhanh hơn hoặc bằng', 2: 'VPBank xếp #2: có lợi một phần', 3: 'VPBank xếp sau lựa chọn hiện tại'}[rank],
+                rank=rank, rank_text=rt,
                 better_if='; '.join(when), assumption=('GIẢ ĐỊNH' in v['rate_note']) or ('GIẢ ĐỊNH' in v['settle_note']), rate_note=v['rate_note'], settle_note=v['settle_note'], sources=v['sources'])
 
 def advise(mv):

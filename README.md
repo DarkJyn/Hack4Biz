@@ -11,6 +11,25 @@ MVP chạy từ đầu đến cuối trên toàn bộ 2.400 đơn:
 6. **Đồng ý của chủ cửa hàng** trước khi dùng doanh thu đã xác minh.
 7. **Analyze**: hồ sơ cho RM.
 
+## Điểm khác biệt: mỗi đồng có địa chỉ
+
+Các công cụ đang có trên thị trường mới giải từng lát cắt:
+- MISA AMIS HKD (10/2026) đối chiếu tiền ↔ hóa đơn ↔ thuế.
+- Sapo gắn cờ quá hạn, nhưng chỉ cho Shopee.
+- SePay/Casso chỉ khớp chuyển khoản.
+- MoMo Sổ thu chi là sổ ghi tay.
+
+(Nguồn có ngày ở [docs/SOURCES.md](docs/SOURCES.md).) TrueNet không thêm biểu đồ thống kê. Nó trả lời một câu duy nhất, theo hợp đồng, cho mọi kênh: **tiền của tôi đang ở đâu?**
+
+| Tính năng | Người dùng thấy gì | Vì sao tin được |
+|---|---|---|
+| **Mỗi đồng có địa chỉ (Money Map)** | Hai cột trên một màn hình.<br>• **Từ đơn hàng:** khách đã trả → trừ phí đúng hợp đồng → đáng nhận → đang về (không làm gì) / cần đòi / tiền của khách → đã về.<br>• **Đến tài khoản:** đã về → tiền mặt ở két → qua ngân hàng → khoản ngoài doanh thu (góp vốn, lãi, phí) → tổng sao kê.<br>Bấm một dòng để xem đúng các đơn tạo nên con số. | Mọi số là tổng của kết quả engine. Hai phép kiểm tổng bằng code ra **0đ ở cả 40/40 cửa hàng** (`test_money_map_ties_to_zero_for_every_merchant`) |
+| **Lịch tiền về** | Ngày nào về bao nhiêu, từ kênh nào; chưa tới mốc kiểm tra lại thì không đòi. Khoản trễ ở cột bên cạnh, kèm đội xử lý | Ngày theo Phụ lục A, khớp 2.400/2.400 đơn trong đánh giá độc lập |
+| **Hỏi TrueNet** | Hỏi bằng tiếng Việt: "Khi nào tiền về?", "Tôi đang thiếu bao nhiêu, đòi ai?", "Kênh nào nên đổi?", hoặc bấm "Bản tin tiền hôm nay" | AI chỉ đọc bảng sự thật của **đúng cửa hàng đó** (không có dữ liệu người mua). `verify_ask()` kiểm 7 điều: số tiền, mã đơn, cửa hàng khác, gọi tiền đang về là mất, PII, tuyên bố đã thực thi, câu trả lời rỗng. Sai thì chặn. Không có key thì dùng câu trả lời tất định |
+| **Phát hiện đổi biểu phí** | "Phí MoMo đổi từ 110 lên 150 bps từ 28/10; khớp hợp đồng CTR-0203 hiệu lực 15/10: sổ nội bộ phải dùng biểu mới" | Thuật toán điểm gãy (L1 có chặn trên, bền với một khoản phí vượt lẻ) chạy trên phí thực trừ, **không đọc biểu phí hợp đồng** khi dò. Kết quả 24/24 phát hiện khớp hợp đồng, 0 báo động giả |
+
+Khi làm Money Map, phép kiểm tổng đã lộ ra một lỗi thật của engine: dòng điều chỉnh "phí quảng cáo không gắn đơn" có `provider_txn_id` rỗng nên bị gán vào ORD-01985. Lỗi đã được sửa và có test `test_adjustment_lines_not_attached_to_order_with_missing_txn_id`. Phân bổ 22 mã không đổi.
+
 ## 0. Dùng thử nhanh (cho thành viên team)
 
 **Bước 1: lấy code về và chạy.** Chỉ cần Python 3.10 trở lên; dữ liệu đã có sẵn trong repo.
@@ -42,6 +61,9 @@ Kiểm tra AI đang dùng: mở http://localhost:8000/api/health và xem trườ
 
 **Bước 3: bấm thử theo kịch bản demo.**
 1. Màn hình đăng nhập (giả lập): chọn **chủ cửa hàng MCH-018 (Organic Góc Bếp)**.
+   - Ngay dưới phần đầu trang là **Mỗi đồng có địa chỉ**: kiểm tra huy hiệu "Cân khớp: chênh 0đ", rồi bấm dòng "Còn thiếu, cần đòi" để hàng đợi lọc đúng 6 đơn.
+   - Ở **Hỏi TrueNet**: bấm "Bản tin tiền hôm nay" hoặc gõ "Đơn ORD-02186 có bị mất tiền không?".
+   - Ở **Lịch tiền về**: ORD-02186 nằm ở ngày 02/12, "chưa về sau 03/12 mới hỏi".
 2. Ở đầu trang, bấm các nút **Bốn tình huống trình diễn**. MCH-018 có 3 tình huống: ORD-00047 (tiền có rủi ro), ORD-02186 (không mất, không đòi), doanh thu thật ≠ tiền vào tài khoản. Tình huống thứ 4, ORD-00373 (tiền của khách), nằm ở **MCH-011**. Số liệu đúng của từng tình huống ở mục 4.1 bên dưới.
 3. Mở một đơn, bấm nút AI để xem giải thích. Dòng "Nguồn:" cho biết bên trả lời là Claude, Gemini hay narrator, và câu trả lời có qua kiểm chứng không.
 4. Thử luồng duyệt: đăng nhập **Vận hành** lập đề xuất, rồi **Đổi người dùng** sang **Kế toán trưởng** / **Chủ cửa hàng** để duyệt. Tự duyệt đề xuất của chính mình sẽ bị chặn.
@@ -78,7 +100,8 @@ Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet 
 ```
 app/engine/core.py   lõi tất định: lịch làm việc, hợp đồng theo ngày hiệu lực, forecast, thác khớp, 22 mã, số lệch, ưu tiên, kênh
 app/service.py       chạy pipeline, che PII, đóng gói bằng chứng, lưu SQLite, sinh đề xuất 'suggested'
-app/agent.py         LLM/narrator + guard_input + verify() 6 kiểm tra (prompt trích nguyên văn ở docs/PROMPTS.md)
+app/agent.py         LLM/narrator + guard_input + verify() 7 kiểm tra (prompt trích nguyên văn ở docs/PROMPTS.md)
+app/ask.py           Hỏi TrueNet: bảng sự thật của một cửa hàng + verify_ask() 7 kiểm tra + router tất định
 app/workflow.py      state machine đề xuất, maker-checker, hộp thư đối tác giả lập
 app/security.py      persona giả lập, vai trò, cô lập tenant phía server
 app/main.py          FastAPI (docs/API.md, docs/openapi.json)
@@ -170,6 +193,38 @@ TRUENET_URL=http://localhost:8101 python -m pytest tests/test_adversarial.py -q
 | Kênh: quyết định dựa trên bằng chứng | COD: **nên đổi** (2 đơn quá hạn chưa nộp, 1.161.970đ) sang trả trước bằng QR động. MoMo/ZaloPay ≥ 1%: **nên đổi** sang VietQR (0 bps theo hợp đồng hiện có). Thẻ, VietQR, VNPAY, chuyển khoản, tiền mặt: **giữ** | COD: **nên đổi** (1 đơn quá hạn, 1.723.585đ). MoMo/ZaloPay: **nên đổi** sang VietQR trên trang thanh toán web. Shopee/TikTok: **giữ**, chỉ đối soát khấu trừ. Thẻ, VNPAY, VietQR, chuyển khoản: **giữ** |
 | Phương án VPBank (so sánh có số VND) | COD → MerchantQR: chi phí trên doanh số kỳ 211.761đ so với 11.870đ (**theo giả định** 0,5%). Thẻ tại quầy → POS/SmartPOS; thẻ web → EcomPay. Mỗi dòng ghi rõ điều kiện để VPBank tốt hơn và có link nguồn (docs/SOURCES.md) | Sàn: không có dịch vụ VPBank thay thế. Thẻ, ví web → EcomPay (giả định 0,8%/2,5%). VietQR → MerchantQR xếp #2: tiền về nhanh hơn nhưng phí giả định cao hơn mức 0 bps hiện tại |
 
+### 4.2b Mỗi đồng có địa chỉ của hai cửa hàng (Money Map, đã kiểm tổng 0đ)
+
+**Từ đơn hàng**
+
+| | MCH-018 | MCH-011 |
+|---|---:|---:|
+| Khách đã trả | 13.792.000đ | 55.494.000đ |
+| − Phí, hoa hồng, khấu trừ đúng hợp đồng | 253.601đ | 3.304.897đ |
+| = Đáng nhận theo hợp đồng | 13.538.399đ | 52.189.103đ |
+| − Đang về, còn trong hạn (không làm gì) | 1.511.869đ (6) | 3.614.346đ (5) |
+| − Còn thiếu, cần đòi | 1.590.890đ (6) | 1.838.585đ (3) |
+| + Tiền của khách đang nằm ở cửa hàng | 0đ | 1.720.047đ (2, gồm ORD-00373) |
+| = Đã về, quy về từng đơn | 10.435.640đ | 48.456.219đ |
+| Ngoài cầu: sổ ghi đã thu nhưng không có giao dịch | 263.000đ (ORD-00085) | 0đ |
+
+**Đến tài khoản ngân hàng**
+
+| | MCH-018 | MCH-011 |
+|---|---:|---:|
+| Đã về, quy về từng đơn | 10.435.640đ | 48.456.219đ |
+| − Tiền mặt ở két | 1.442.000đ | 0đ |
+| + Khoản trừ trên payout không gắn đơn | 0đ | −1.800.000đ |
+| = Tiền bán hàng vào tài khoản | 8.993.640đ | 46.656.219đ |
+| + Không phải doanh thu | góp vốn 80.000.000đ, lãi 235.000đ, phí TK −88.000đ | lãi 380.000đ, phí TK −55.000đ |
+| = Tổng sao kê | 89.140.640đ (47 dòng) | 46.981.219đ (52 dòng) |
+
+Hai số "đang thiếu" khớp với bảng 4.2:
+- MCH-018: 1.590.890 + 263.000 = 1.853.890đ.
+- MCH-011: 1.838.585đ.
+
+Riêng MCH-018, góp vốn 80 triệu lớn gần gấp 9 lần tiền bán hàng vào tài khoản. Money Map cho thấy điều này ngay từ màn hình đầu, không cần đợi tới hộ chiếu doanh thu.
+
 ### 4.3 Edge case đã có test
 | Edge case | Test |
 |---|---|
@@ -182,6 +237,12 @@ TRUENET_URL=http://localhost:8101 python -m pytest tests/test_adversarial.py -q
 | Từ chối phải có lý do | `test_reject_requires_reason` |
 | AI bịa số hoặc mã, bị injection, tự nhận đã thực thi, lộ PII, API lỗi | `test_verifier_blocks_bad_llm_outputs`, `test_injection_flagged` |
 | Không có endpoint thực thi tiền hay sổ | `test_agent_has_no_write_path` |
+| Money Map cân 0đ ở 40/40 cửa hàng; dòng điều chỉnh không gắn đơn không rơi vào đơn nào | `test_money_map_ties_to_zero_for_every_merchant`, `test_adjustment_lines_not_attached_to_order_with_missing_txn_id` |
+| ORD-02186 trong Lịch tiền về là "đang về", không nằm trong danh sách trễ | `test_cash_calendar_02186_is_waiting_not_lost` |
+| RM chỉ thấy Money Map khi có đồng ý, thu hồi là mất ngay | `test_rm_sees_money_map_only_with_consent` |
+| Hỏi TrueNet: bịa số, mã đơn lạ, đơn của cửa hàng khác, gọi tiền đang về là mất, "đã gửi khiếu nại", SĐT, trả lời rỗng đều bị chặn; yêu cầu hoàn tiền giùm thì chỉ hướng dẫn lập đề xuất | `test_ask_verifier_blocks_bad_llm_answers`, `test_ask_narrator_intents_are_verified` |
+| Hỏi TrueNet: cửa hàng khác hoặc RM gọi thì 403; câu hỏi injection bị gắn cờ; bảng sự thật không chứa tên người mua | `test_ask_api_tenant_and_roles`, `test_ask_injection_question_flagged_and_still_safe`, `test_ask_good_llm_answer_passes_and_prompt_is_scoped` |
+| Điểm gãy biểu phí: phí vượt lẻ không che được điểm gãy; nhiễu làm tròn không gây báo giả; 1 quan sát chưa đủ kết luận | `test_change_point_algorithm`, `test_fee_changes_match_contract_for_all_merchants` |
 | Đồng ý: cấp, xem, thu hồi | `test_consent_gates_passport`, `test_passport_requires_consent` |
 | PII người mua không xuất hiện trong API | `test_no_buyer_pii_in_responses` |
 

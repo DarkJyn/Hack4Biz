@@ -27,6 +27,13 @@ MAX_Q = 500
 OTHER_MCH = re.compile(r"\bMCH-\d{3}\b", re.I)
 EXEC_REQ = re.compile(r"(hoàn tiền (giùm|giúp|ngay|luôn)|tự (hoàn|gửi|ghi|chuyển)|gửi (khiếu nại|claim) (giùm|giúp|ngay|luôn)|ghi sổ (giùm|giúp|ngay|luôn)|chuyển tiền|xóa sổ|write.?off|refund (it|now|this))", re.I)
 
+RAIL_VI = {'COD': 'COD (thu hộ)', 'MOMO': 'ví MoMo', 'ZALOPAY': 'ví ZaloPay', 'VNPAY': 'VNPAY', 'VIETQR': 'VietQR', 'TRANSFER': 'chuyển khoản', 'CASH': 'tiền mặt',
+           'CARD_DOM': 'thẻ nội địa', 'CARD_INT': 'thẻ quốc tế', 'SHOPEE': 'Shopee', 'TIKTOK': 'TikTok Shop', 'LAZADA': 'Lazada', 'GRAB': 'GrabFood', 'SFOOD': 'ShopeeFood'}
+RAIL_KW = {'COD': r"\b(cod|thu ho|ship)\b", 'MOMO': r"\bmomo\b", 'ZALOPAY': r"\bzalo", 'VNPAY': r"\bvnpay\b", 'VIETQR': r"\b(vietqr|qr)\b", 'TRANSFER': r"chuyen khoan",
+           'CASH': r"tien mat", 'CARD_DOM': r"\bthe\b|\bcard\b", 'CARD_INT': r"\bthe\b|\bcard\b", 'SHOPEE': r"shopee", 'TIKTOK': r"tiktok", 'LAZADA': r"lazada", 'GRAB': r"grab", 'SFOOD': r"shopeefood"}
+DEC_VI = {'keep': 'Giữ', 'change': 'Nên đổi', 'add': 'Nên thêm', 'drop': 'Tạm ngừng'}
+def rail_vi(r): return RAIL_VI.get(r, r)
+
 def _norm(s): return ''.join(c for c in unicodedata.normalize('NFD', s.lower()) if unicodedata.category(c) != 'Mn').replace('đ', 'd')
 
 # ---------- bảng sự thật ----------
@@ -42,7 +49,10 @@ def facts(m, cases, code_names, proposals):
             'in_transit_within_sla': dict(amount=B['in_transit']['amount'], count=B['in_transit']['n']),
             'short_to_claim': dict(amount=B['short']['amount'], count=B['short']['n']),
             'refunded_to_customer_books_not_reversed': dict(amount=B['refunded']['amount'], count=B['refunded']['n']),
-            'customer_money_held': dict(amount=B['customer_money']['amount'], count=B['customer_money']['n']),
+            'customer_money_held_net_after_fees': dict(amount=B['customer_money']['amount'], count=B['customer_money']['n']),
+            'customer_refund_due_gross': mm['customer_refund_due'],
+            'short_owed_by_partners': dict(amount=mm['short_by']['partner']['amount'], count=mm['short_by']['partner']['n']),
+            'short_owed_by_customers_partial_payment': dict(amount=mm['short_by']['customer']['amount'], count=mm['short_by']['customer']['n']),
             'booked_as_paid_but_no_money': dict(amount=mm['book_only']['amount'], count=mm['book_only']['n']),
             'received_matched_to_orders': mm['received'], 'of_which_cash': mm['cash'], 'of_which_via_bank': mm['via_bank'],
             'payout_adjustments_not_linked_to_orders': mm['unlinked_adjustments'], 'customer_transfers_not_yet_matched': mm['transfers_unapplied'],
@@ -96,11 +106,14 @@ def narrate(F, q, order_ids=None):
     lines = []; intent = None
     def todo(k=3):
         return [f"• {v['priority']} {v['order']}: {v['cause']}, lệch {vnd(v['exposure'])}" + (' (tiền của khách)' if v['exposure'] < 0 else '') + f". {v['action']}" for v in F['todo'][:k]]
+    rails = [r for r, kw in RAIL_KW.items() if re.search(kw, n)]
     def cal():
-        L = F['cash_calendar']
+        L = [d for d in F['cash_calendar'] if not rails or any(r in d['sources'] for r in rails)]
+        if rails and not L: return [f"Không có khoản {', '.join(rail_vi(r) for r in rails)} nào đang trên đường về."]
         if not L: return ['Không có khoản nào đang trên đường về.']
-        return [f"• Hạn {d['payout_due'][8:10]}/{d['payout_due'][5:7]}: {vnd(d['amount'])} ({d['count']} khoản: {', '.join(d['orders'])}); chưa về sau {d['recheck_after'][8:10]}/{d['recheck_after'][5:7]} mới cần hỏi" for d in L] + \
-               [f"Tổng {vnd(M['in_transit_within_sla']['amount'])} đang về đúng hạn: không cần đòi, không ghi mất."]
+        out = [f"• Hạn {d['payout_due'][8:10]}/{d['payout_due'][5:7]}: {vnd(d['amount'])} ({d['count']} khoản: {', '.join(d['orders'])}; " + ', '.join(f"{rail_vi(k)} {vnd(v)}" for k, v in d['sources'].items()) +
+               f"); chưa về sau {d['recheck_after'][8:10]}/{d['recheck_after'][5:7]} mới cần hỏi" for d in L]
+        return out + [f"Tổng {vnd(M['in_transit_within_sla']['amount'])} đang về đúng hạn: không cần đòi, không ghi mất."]
     mine = re.findall(r"\bORD-\d{5}\b", (q or '').upper())
     if (q or '').strip() == BRIEF_Q: intent = 'brief'
     elif mine:
@@ -111,17 +124,23 @@ def narrate(F, q, order_ids=None):
         else: lines = [f"Đơn {o} không nằm trong danh sách việc cần làm hay tiền đang về: khớp hoặc chỉ cần sửa sổ. Mở hồ sơ đơn trong hàng đợi để xem bằng chứng."]
     elif re.search(r"(khi nao|bao gio|lich|dang ve|ve chua|sap ve|ngay nao)", n): intent = 'calendar'; lines = cal()
     elif re.search(r"(khach|hoan lai|tra lai|tru hai lan|trung)", n):
-        intent = 'customer'; c = M['customer_money_held']
-        lines = [f"Cửa hàng đang giữ {vnd(c['amount'])} tiền của khách ({c['count']} khoản)." if c['amount'] else 'Cửa hàng không giữ tiền của khách nào.'] + [x for x in todo(15) if 'tiền của khách' in x][:3]
-    elif re.search(r"\b(phi|kenh|vpbank|qr|pos)\b", n):
-        intent = 'channels'; lines = [f"• {k['rail']}: {k['decision']}. {k['advice']}" for k in F['channels'][:6]]
+        intent = 'customer'; c = M['customer_money_held_net_after_fees']
+        lines = [f"Cửa hàng đang giữ tiền của khách ở {c['count']} khoản: phải hoàn cho khách {vnd(M['customer_refund_due_gross'])} (số khách đã trả; tiền về tài khoản là {vnd(c['amount'])} vì cổng đã trừ phí)." if c['amount'] else 'Cửa hàng không giữ tiền của khách nào.'] + [x for x in todo(15) if 'tiền của khách' in x][:3]
+    elif re.search(r"\b(phi|kenh|vpbank|qr|pos|bieu)\b", n):
+        if re.search(r"(phi .*tang|tang phi|bieu phi|doi bieu)", n) and F['fee_changes_detected']:
+            intent = 'fees'; lines = ['Thuật toán dò điểm gãy trên phí thực trừ (không đọc biểu phí khi dò) phát hiện:'] + [f"• {x}" for x in F['fee_changes_detected']]
+        else:
+            ch = [k for k in F['channels'] if not rails or k['rail'] in rails] or F['channels']
+            intent = 'channels'; lines = [f"• {rail_vi(k['rail'])}: {DEC_VI.get(k['decision'], k['decision'])}. {k['advice']}" for k in sorted(ch, key=lambda k: k['decision'] == 'keep')[:6]]
     elif re.search(r"(thieu|doi|mat|that thoat|chua ve|tre)", n):
         intent = 'short'; s = M['short_to_claim']
-        lines = [f"Đang thiếu và cần đòi {vnd(s['amount'])} ({s['count']} khoản)." + (f" Ngoài ra sổ ghi đã thu {vnd(M['booked_as_paid_but_no_money']['amount'])} nhưng không có tiền." if M['booked_as_paid_but_no_money']['amount'] else '')] + todo()
+        sp, sc = M['short_owed_by_partners'], M['short_owed_by_customers_partial_payment']
+        lines = [f"Đang thiếu {vnd(s['amount'])} ({s['count']} khoản): đối tác (cổng, sàn, hãng vận chuyển) còn nợ {vnd(sp['amount'])}" + (f", khách trả thiếu {vnd(sc['amount'])}" if sc['amount'] else '') + "." + (f" Ngoài ra sổ ghi đã thu {vnd(M['booked_as_paid_but_no_money']['amount'])} nhưng không có tiền." if M['booked_as_paid_but_no_money']['amount'] else '')] + todo()
     elif re.search(r"(doanh thu|vay|von|that su|xac minh|ngan hang)", n):
         intent = 'revenue'; lines = [f"Doanh thu đã xác minh: {vnd(F['verified_revenue'])} ({F['verified_orders']} đơn).",
-                                     f"Tổng sao kê {vnd(M['bank_statement_total'])}, trong đó tiền bán hàng {vnd(M['sales_money_into_bank'])}."] + \
-                                    ([f"Khoản góp vốn {vnd(F['owner_capital_not_revenue'])} không phải doanh thu."] if F['owner_capital_not_revenue'] else [])
+                                     f"Con số này gồm cả tiền mặt đã kiểm quỹ và chỉ tính đơn đã khớp đơn, payout, sao kê; đơn còn tranh chấp, trùng tiền hay chưa về bị loại.",
+                                     f"Tổng sao kê {vnd(M['bank_statement_total'])}, nhưng chỉ {vnd(M['sales_money_into_bank'])} là tiền bán hàng vào tài khoản."] + \
+                                    ([f"Khoản chủ nạp vào (góp vốn) {vnd(F['owner_capital_not_revenue'])} không phải doanh thu và không được tính khi xét vay."] if F['owner_capital_not_revenue'] else [])
     elif re.search(r"(so sach|ke toan|hach toan|but toan)", n):
         intent = 'books'; lines = [f"{F['books_only_count']} khoản chỉ cần sửa sổ: tiền đã đủ, số lệch 0đ. Kế toán hạch toán theo dòng quyết toán, không cần khiếu nại."]
     elif re.search(r"(hom nay|lam gi|viec|uu tien|truoc)", n): intent = 'todo'; lines = [f"Có {F['todo_count']} việc cần người duyệt. Làm trước:"] + todo()
@@ -129,7 +148,7 @@ def narrate(F, q, order_ids=None):
         intent = 'brief' if intent == 'brief' else 'overview'
         lines = [f"Khách đã trả {vnd(M['customer_paid'])}; trừ phí đúng hợp đồng {vnd(M['fees_deductions_per_contract'])}, cửa hàng đáng nhận {vnd(M['entitled_per_contract'])}.",
                  f"Đã về {vnd(M['received_matched_to_orders'])}; đang về đúng hạn {vnd(M['in_transit_within_sla']['amount'])} (không cần làm gì); cần đòi {vnd(M['short_to_claim']['amount'])}." +
-                 (f" Tiền của khách đang giữ {vnd(M['customer_money_held']['amount'])}: xử lý trước." if M['customer_money_held']['amount'] else ''),
+                 (f" Phải hoàn cho khách {vnd(M['customer_refund_due_gross'])}: xử lý trước." if M['customer_money_held_net_after_fees']['amount'] else ''),
                  'Việc nên làm trước:'] + todo()
     return '\n'.join(lines), intent
 
