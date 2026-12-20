@@ -11,13 +11,54 @@ MVP chạy từ đầu đến cuối trên toàn bộ 2.400 đơn:
 6. **Đồng ý của chủ cửa hàng** trước khi dùng doanh thu đã xác minh.
 7. **Analyze**: hồ sơ cho RM.
 
+## 0. Dùng thử nhanh (cho thành viên team)
+
+**Bước 1: lấy code về và chạy.** Chỉ cần Python 3.10 trở lên; dữ liệu đã có sẵn trong repo.
+
+```bash
+git clone https://github.com/DarkJyn/Hack4Biz.git
+cd Hack4Biz
+```
+
+- Windows (PowerShell): `.\run.ps1`
+  - Nếu báo lỗi "running scripts is disabled", chạy `powershell -ExecutionPolicy Bypass -File .\run.ps1`.
+- macOS/Linux: `chmod +x run.sh && ./run.sh`
+
+Script tự tạo môi trường ảo `.venv`, cài thư viện rồi bật server. Lần đầu mất vài phút để cài, và khoảng 20 giây để chạy pipeline. Khi thấy dòng `Uvicorn running on ...` thì mở trình duyệt vào http://localhost:8000.
+
+**Bước 2 (tùy chọn): bật AI thật.** Không có key thì AI dùng narrator tất định, app vẫn chạy đủ. Muốn thử Claude hoặc Gemini, đặt key **trước khi** chạy script:
+
+```powershell
+# Windows PowerShell
+$env:GEMINI_API_KEY = "key-của-bạn"       # hoặc $env:ANTHROPIC_API_KEY
+.\run.ps1
+```
+```bash
+# macOS/Linux
+GEMINI_API_KEY=key-của-bạn ./run.sh       # hoặc ANTHROPIC_API_KEY=...
+```
+
+Kiểm tra AI đang dùng: mở http://localhost:8000/api/health và xem trường `llm`. Đừng commit key vào repo.
+
+**Bước 3: bấm thử theo kịch bản demo.**
+1. Màn hình đăng nhập (giả lập): chọn **chủ cửa hàng MCH-018 (Organic Góc Bếp)**.
+2. Ở đầu trang, bấm các nút **Bốn tình huống trình diễn**. MCH-018 có 3 tình huống: ORD-00047 (tiền có rủi ro), ORD-02186 (không mất, không đòi), doanh thu thật ≠ tiền vào tài khoản. Tình huống thứ 4, ORD-00373 (tiền của khách), nằm ở **MCH-011**. Số liệu đúng của từng tình huống ở mục 4.1 bên dưới.
+3. Mở một đơn, bấm nút AI để xem giải thích. Dòng "Nguồn:" cho biết bên trả lời là Claude, Gemini hay narrator, và câu trả lời có qua kiểm chứng không.
+4. Thử luồng duyệt: đăng nhập **Vận hành** lập đề xuất, rồi **Đổi người dùng** sang **Kế toán trưởng** / **Chủ cửa hàng** để duyệt. Tự duyệt đề xuất của chính mình sẽ bị chặn.
+5. Thử phân quyền: đăng nhập **RM VPBank** (`rm-01`). RM không xem được hộ chiếu doanh thu cho đến khi chủ cửa hàng bấm đồng ý.
+6. Muốn xem cửa hàng khác (ví dụ MCH-011): dùng ô "Đăng nhập cửa hàng khác" ở cuối màn hình đăng nhập.
+
+API thử trực tiếp ở http://localhost:8000/docs (gửi header `X-User-Id`, ví dụ `owner-MCH-018`).
+
+**Làm lại từ đầu:** tắt server (Ctrl+C), xóa `data/truenet.db`, chạy lại script.
+
 ## 1. Cài đặt và chạy
 
 Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet sau khi cài thư viện.
 
 | Hệ điều hành | Lệnh |
 |---|---|
-| Windows | `.\run.ps1` (tự tạo venv, cài thư viện, giải nén `*dataset*.zip` ở thư mục cha nếu cần) |
+| Windows | `.\run.ps1` (tự tạo venv, cài thư viện; dataset đã có sẵn trong `data/dataset`) |
 | macOS/Linux | `./run.sh` |
 | Thủ công | `pip install -r requirements.txt` (dataset đã có sẵn trong `data/dataset`), rồi `uvicorn app.main:app --port 8000` |
 | Docker | `docker build -t truenet .` rồi `docker run -p 8000:8000 truenet` |
