@@ -19,8 +19,8 @@ Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet 
 |---|---|
 | Windows | `.\run.ps1` (tự tạo venv, cài thư viện, giải nén `*dataset*.zip` ở thư mục cha nếu cần) |
 | macOS/Linux | `./run.sh` |
-| Thủ công | `pip install -r requirements.txt`, giải nén dataset vào `data/dataset`, rồi `uvicorn app.main:app --port 8000` |
-| Docker | `docker build -t truenet .` rồi `docker run -p 8000:8000 -v <thư mục ai-merchant-revenue-assurance>:/app/data/dataset truenet` |
+| Thủ công | `pip install -r requirements.txt` (dataset đã có sẵn trong `data/dataset`), rồi `uvicorn app.main:app --port 8000` |
+| Docker | `docker build -t truenet .` rồi `docker run -p 8000:8000 truenet` |
 
 - Mở http://localhost:8000. Lần chạy đầu mất khoảng 20 giây để chạy pipeline trên 2.400 đơn; kết quả lưu ở `data/truenet.db`.
 - Swagger: http://localhost:8000/docs.
