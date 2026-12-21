@@ -127,3 +127,50 @@ def test_fee_changes_match_contract_for_all_merchants(client):
     assert all(x['last_before'] < x['contract_from'] <= x['from_date'] for _, x in found)
     m18 = [x for mid, x in found if mid == 'MCH-018'][0]
     assert m18['contract_from'] == '2026-10-15'
+
+# ---------- Phí đã trả (sổ phí theo tháng, có bằng chứng từng dòng) ----------
+import csv, collections
+from app.config import DATASET_DIR
+def test_fee_ledger_ties_to_raw_settlement_lines_and_bank(client):
+    """Tổng sổ phí của mọi cửa hàng = tổng dòng phí trong settlement_lines.csv + phí tài khoản trên sao kê; mỗi dòng xuất hiện đúng 1 lần."""
+    raw = collections.Counter()
+    for r in csv.DictReader(open(f'{DATASET_DIR}/data/settlement_lines.csv', encoding='utf-8')):
+        if r['line_type'] in ('payment_fee', 'commission', 'shipping_fee', 'penalty', 'adjustment', 'withholding'): raw[r['merchant_id']] -= int(r['amount_vnd'])
+    seen = set()
+    for row in db.q("SELECT merchant_id, data FROM merchants"):
+        F = json.loads(row['data'])['fee_ledger']
+        ids = [l['id'] for l in F['lines']]; assert len(ids) == len(set(ids)) and not (seen & set(ids)); seen |= set(ids)
+        assert sum(l['amount'] for l in F['lines'] if l['group'] != 'bank') == raw[row['merchant_id']], row['merchant_id']
+        assert all(l['stl'] and l['month'] for l in F['lines'] if l['group'] != 'bank')
+
+def test_fee_ledger_contract_mismatch_only_on_engine_exceptions(client):
+    """So với hợp đồng: chỉ lệch ở đơn engine đã gắn FEE_OVERCHARGE hoặc DUPLICATE_CAPTURE."""
+    codes = {c['order_id']: c['code'] for r in db.q("SELECT DISTINCT merchant_id FROM merchants") for c in service.cases_of(r['merchant_id'])}
+    bad = [(l['order'], codes.get(l['order'])) for r in db.q("SELECT data FROM merchants") for l in json.loads(r['data'])['fee_ledger']['lines']
+           if l['contract'] is not None and l['contract'] != l['amount']]
+    assert bad and {c for _, c in bad} <= {'FEE_OVERCHARGE', 'DUPLICATE_CAPTURE'}
+    assert sum(1 for r in db.q("SELECT data FROM merchants") for l in json.loads(r['data'])['fee_ledger']['lines'] if l['contract'] is not None) > 1500
+
+def test_fee_month_answer_mch011_platform_november(client):
+    F, oids = _F('MCH-011')
+    nov = next(x for x in F['fees_by_month'] if x['month'] == '2026-11')
+    assert nov['by_group']['phí sàn TMĐT'] == 2_414_470 and nov['platform_sales_settled'] == 11_768_000 and nov['over_contract_lines'] == 0
+    r = ask.run(F, 'Tháng trước tôi mất bao nhiêu cho phí sàn?', 'MCH-011', oids)
+    assert r['intent'] == 'fee_month' and r['status'] == 'verified', r['checks']
+    assert '2.414.470đ' in r['shown']['answer'] and 'tháng 11/2026' in r['shown']['answer'] and 'cấn trừ không gắn đơn: 1.000.000đ' in r['shown']['answer']
+    r = ask.run(F, 'Tháng 9 tôi bị trừ tổng bao nhiêu phí?', 'MCH-011', oids)
+    assert r['intent'] == 'fee_month' and r['status'] == 'verified' and 'tháng 9/2026' in r['shown']['answer']
+
+def test_fee_month_flags_overcharge_mch010(client):
+    F, oids = _F('MCH-010')
+    nov = next(x for x in F['fees_by_month'] if x['month'] == '2026-11')
+    assert nov['over_contract_lines'] == 1 and nov['over_contract'] == 15_000
+    r = ask.run(F, 'Tháng 11 tôi mất bao nhiêu phí?', 'MCH-010', oids)
+    assert r['status'] == 'verified' and 'vượt 15.000đ' in r['shown']['answer']
+
+def test_rm_never_gets_fee_ledger(client):
+    client.post('/api/merchants/MCH-018/consent', json={'purpose': 'Thẩm định vay vốn'}, headers=H('owner-MCH-018'))
+    try:
+        s = client.get('/api/merchants/MCH-018/summary', headers=H('rm-01')).json()
+        assert 'fee_ledger' not in s
+    finally: client.delete('/api/merchants/MCH-018/consent', headers=H('owner-MCH-018'))

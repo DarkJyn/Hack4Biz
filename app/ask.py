@@ -37,6 +37,34 @@ def rail_vi(r): return RAIL_VI.get(r, r)
 def _norm(s): return ''.join(c for c in unicodedata.normalize('NFD', s.lower()) if unicodedata.category(c) != 'Mn').replace('đ', 'd')
 
 # ---------- bảng sự thật ----------
+GROUP_VI = {'platform': 'phí sàn TMĐT', 'payment': 'phí cổng thanh toán, ví', 'cod': 'phí thu hộ COD', 'bank': 'phí tài khoản ngân hàng', 'tax': 'khấu trừ trên payout'}
+PROV_VI = {'SHOPEE': 'Shopee', 'TIKTOK': 'TikTok Shop', 'LAZADA': 'Lazada', 'SHOPEEFOOD': 'ShopeeFood', 'GRABFOOD': 'GrabFood', 'ONEPAY': 'OnePay', 'MOMO': 'MoMo', 'VNPAY': 'VNPAY',
+           'ZALOPAY': 'ZaloPay', 'VIETQR': 'VietQR', 'BANK_TRANSFER': 'chuyển khoản', 'GHN': 'GHN', 'GHTK': 'GHTK', 'JNT': 'J&T', 'BANK': 'ngân hàng'}
+TYPE_VI = {'payment_fee': 'phí thanh toán', 'commission': 'hoa hồng', 'shipping_fee': 'phí ship nhà bán chịu', 'penalty': 'phạt', 'adjustment': 'cấn trừ không gắn đơn',
+           'withholding': 'khấu trừ', 'account_fee': 'phí tài khoản'}
+
+def fee_months(F):
+    """Tổng phí theo tháng quyết toán, theo nhóm; chi tiết theo bên thu và loại; so với hợp đồng. Mọi số là tổng các dòng trong fee_ledger."""
+    if not F: return []
+    out = []
+    for mo in F['months']:
+        L = [l for l in F['lines'] if l['month'] == mo]
+        if not L: continue
+        by = {}
+        for l in L: by[l['group']] = by.get(l['group'], 0) + l['amount']
+        det = {}
+        for l in L:
+            k = (l['group'], l['provider'], l['type']); d = det.setdefault(k, dict(group=GROUP_VI[l['group']], payee=PROV_VI.get(l['provider'], l['provider']),
+                                                                                    kind=TYPE_VI.get(l['type'], l['type']), amount=0, lines=0)); d['amount'] += l['amount']; d['lines'] += 1
+        cmp_ = [l for l in L if l['contract'] is not None]
+        plat_prov = {l['provider'] for l in L if l['group'] == 'platform'}
+        out.append(dict(month=mo, month_complete=mo < F['as_of'][:7], total=sum(by.values()), by_group={GROUP_VI[k]: v for k, v in by.items()},
+                        platform_sales_settled=sum(x['amount'] for x in F['sales'] if x['month'] == mo and x['provider'] in plat_prov),
+                        lines_compared_with_contract=len(cmp_), over_contract=sum(l['amount'] - l['contract'] for l in cmp_),
+                        over_contract_lines=sum(1 for l in cmp_ if l['amount'] != l['contract']),
+                        detail=sorted(det.values(), key=lambda d: -d['amount'])))
+    return out
+
 def facts(m, cases, code_names, proposals):
     """m: dữ liệu merchant (đã có money_map, cash_calendar); cases: mọi đơn của cửa hàng. Không có PII người mua."""
     mm, cal = m['money_map'], m['cash_calendar']
@@ -67,6 +95,7 @@ def facts(m, cases, code_names, proposals):
         'verified_revenue': m['verified_revenue']['verified_net'], 'verified_orders': m['verified_revenue']['verified_orders'],
         'owner_capital_not_revenue': m['verified_revenue']['excluded_capital'],
         'fee_changes_detected': [f['note'] for f in m.get('fee_changes', [])],
+        'fees_by_month': fee_months(m.get('fee_ledger')),
     }
 
 # ---------- kiểm chứng ----------
@@ -190,6 +219,22 @@ def narrate(F, q, order_ids=None, other_names=None):
     elif re.search(r"(khach|hoan lai|tra lai|tru hai lan|trung)", n):
         intent = 'customer'; c = M['customer_money_held_net_after_fees']
         lines = [f"Cửa hàng đang giữ tiền của khách ở {c['count']} khoản: phải hoàn cho khách {vnd(M['customer_refund_due_gross'])} (số khách đã trả; tiền về tài khoản là {vnd(c['amount'])} vì cổng đã trừ phí)." if c['amount'] else 'Cửa hàng không giữ tiền của khách nào.'] + [x for x in todo(15) if 'tiền của khách' in x][:3]
+    elif re.search(r"\bphi\b", n) and re.search(r"(thang|bao nhieu|tong|mat|het|tra)", n) and not re.search(r"(tang|bieu phi|doi bieu|nen doi|kenh nao)", n) and F.get('fees_by_month'):
+        intent = 'fee_month'; FM = F['fees_by_month']
+        mo = re.search(r"thang\s+(\d{1,2})\b", n)
+        pick = next((x for x in FM if mo and int(x['month'][5:]) == int(mo.group(1))), None) or next((x for x in reversed(FM) if x['month_complete']), FM[-1])
+        want = 'phí sàn TMĐT' if re.search(r"\bsan\b", n) else None
+        lab = f"tháng {int(pick['month'][5:])}/{pick['month'][:4]}" + ('' if pick['month_complete'] else ' (tháng chưa hết)')
+        if want:
+            amt = pick['by_group'].get(want, 0)
+            lines = [f"Phí sàn {lab}: {vnd(amt)}" + (f" trên {vnd(pick['platform_sales_settled'])} doanh số đã quyết toán qua sàn." if amt and pick['platform_sales_settled'] else '.')]
+            if not amt: lines = [f"{lab[0].upper() + lab[1:]} cửa hàng không bị trừ phí sàn nào."]
+        else:
+            lines = [f"Tổng phí và khấu trừ {lab}: {vnd(pick['total'])}."] + [f"• {k[0].upper() + k[1:]}: {vnd(v)}" for k, v in pick['by_group'].items()]
+        lines += [f"• {d['payee']} · {d['kind']}: {vnd(d['amount'])} ({d['lines']} dòng)" for d in pick['detail'] if not want or d['group'] == want][:8]
+        lines.append(f"Có {pick['over_contract_lines']} dòng bị trừ nhiều hơn hợp đồng, tổng vượt {vnd(pick['over_contract'])}: các đơn này đã có trong hàng đợi xử lý (phí vượt hoặc thu trùng)." if pick['over_contract_lines']
+                     else f"Đã so {pick['lines_compared_with_contract']} dòng với hợp đồng: trừ đúng." if pick['lines_compared_with_contract'] else '')
+        lines.append('Bằng chứng từng dòng quyết toán: mục "Phí đã trả", bấm vào từng dòng phí.')
     elif re.search(r"\b(phi|kenh|vpbank|qr|pos|bieu)\b", n):
         if re.search(r"(phi .*tang|tang phi|bieu phi|doi bieu)", n) and F['fee_changes_detected']:
             intent = 'fees'; lines = ['Thuật toán dò điểm gãy trên phí thực trừ (không đọc biểu phí khi dò) phát hiện:'] + [f"• {x}" for x in F['fee_changes_detected']]

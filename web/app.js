@@ -29,7 +29,7 @@ async function showLogin() {
   $('#other').innerHTML = ms.map(x => { const [id, n] = x.split('|'); return `<option value="${esc(id)}">${esc(id)} · ${esc(n)}</option>`; }).join('');
 }
 function clearPanels() {   // xóa sạch DOM của phiên trước: không để lại dữ liệu cửa hàng cũ, không trùng id phần tử
-  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#map-check', '#cal', '#ask-out', '#ask-presets', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
+  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#fees', '#fee-ev', '#fee-check', '#map-check', '#cal', '#ask-out', '#ask-presets', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
   ['#h-title', '#h-sub', '#c-title', '#c-sub'].forEach(s => { const e = $(s); if (e) e.textContent = ''; });
 }
 async function login(id) {
@@ -50,7 +50,7 @@ async function openMerchant(mid, focus) {
   const [m, all] = await Promise.all([api(`/api/merchants/${mid}/summary`), api(`/api/merchants/${mid}/cases?filter=everything`)]);
   S.m = m; S.cases = all;
   $('#asof').textContent = '02/12/2026';
-  S.orderFilter = null; renderHero(); renderMap(); renderAsk(); renderCal(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
+  S.orderFilter = null; renderHero(); renderMap(); renderFees(); renderAsk(); renderCal(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
   const first = focus || (all.filter(c => c.tier < 4)[0] || all[0]).order_id;
   await openCase(first, !!focus);
 }
@@ -108,7 +108,56 @@ function renderCal() {
     <div><h3 class="ct">Đã trễ: cần người xử lý (${C.overdue.length})</h3><div class="lates">${od || '<p class="small">Không có khoản trễ.</p>'}</div>${C.overdue.length > 8 ? `<button class="lnk" data-ids="${esc(C.overdue.map(o => o.order_id).join(','))}" data-label="Khoản đã trễ">Xem cả ${C.overdue.length} khoản trễ</button>` : ''}</div>`;
 }
 /* ---------- Hỏi TrueNet ---------- */
-const PRESETS = [['Bản tin tiền hôm nay', ''], ['Khi nào tiền về?', 'Khi nào tiền về?'], ['Tôi đang thiếu bao nhiêu, đòi ai?', 'Tôi đang thiếu bao nhiêu, đòi ai?'], ['Có tiền của khách phải trả lại không?', 'Có tiền của khách phải trả lại không?'], ['Kênh nào nên đổi?', 'Kênh nào phí cao, nên đổi không?'], ['Phí có bị tăng không?', 'Phí MoMo có bị tăng không?'], ['Doanh thu thật để vay vốn?', 'Doanh thu thật để vay vốn là bao nhiêu?']];
+// ---------- Phí đã trả ----------
+const FG = [['platform', 'Phí sàn TMĐT', 'var(--s1)'], ['payment', 'Phí cổng thanh toán, ví', 'var(--s2)'], ['cod', 'Phí thu hộ COD', 'var(--s3)'], ['bank', 'Phí tài khoản ngân hàng', 'var(--s5)'], ['tax', 'Khấu trừ trên payout', 'var(--s4)']];
+const FGN = Object.fromEntries(FG.map(g => [g[0], g]));
+const PROVN = {SHOPEE:'Shopee',TIKTOK:'TikTok Shop',LAZADA:'Lazada',SHOPEEFOOD:'ShopeeFood',GRABFOOD:'GrabFood',ONEPAY:'OnePay (thẻ)',MOMO:'MoMo',VNPAY:'VNPAY',ZALOPAY:'ZaloPay',VIETQR:'VietQR',BANK_TRANSFER:'Chuyển khoản',GHN:'GHN',GHTK:'GHTK',JNT:'J&T',BANK:'Ngân hàng'};
+const FTN = {payment_fee:'phí thanh toán',commission:'hoa hồng',shipping_fee:'phí ship nhà bán chịu',penalty:'phạt',adjustment:'cấn trừ không gắn đơn',withholding:'khấu trừ',account_fee:'phí tài khoản'};
+const ftn = l => l.group === 'cod' && l.type === 'payment_fee' ? 'phí thu hộ' : FTN[l.type] || l.type;
+const mlab = m => `T${+m.slice(5)}/${m.slice(0, 4)}`;
+function renderFees() {
+  const F = S.m.fee_ledger; if (!F || !F.lines.length) { $('#fee-band').hidden = true; return; } $('#fee-band').hidden = false;
+  const asMonth = F.as_of.slice(0, 7);
+  if (!S.fee || !F.months.includes(S.fee.month)) S.fee = {month: [...F.months].reverse().find(m => m < asMonth) || F.months[F.months.length - 1], key: null};
+  const M = S.fee.month, L = F.lines.filter(l => l.month === M);
+  const sum = a => a.reduce((s, l) => s + l.amount, 0);
+  const sales = g => F.sales.filter(x => x.month === M && L.some(l => l.group === g && l.provider === x.provider)).reduce((s, x) => s + x.amount, 0);
+  const cmp = a => { const c = a.filter(l => l.contract != null); return {n: c.length, over: c.reduce((s, l) => s + l.amount - l.contract, 0), bad: c.filter(l => l.amount !== l.contract).length, out: a.filter(l => l.contract == null && l.order == null || ['penalty', 'adjustment'].includes(l.type)).length}; };
+  const status = a => { const c = cmp(a); return c.bad ? `<span class="fst fbad">⚠ Vượt hợp đồng ${vnd(c.over)} ở ${c.bad} dòng</span>` : c.n ? `<span class="fst fok">✓ Đúng hợp đồng (${c.n} dòng đã so)</span>` : '<span class="fst">Không có biểu phí hợp đồng để so</span>'; };
+  const total = sum(L), groups = FG.map(g => [g, L.filter(l => l.group === g[0])]).filter(([, a]) => a.length), max = Math.max(...groups.map(([, a]) => sum(a)));
+  const plat = L.filter(l => l.group === 'platform'), cAll = cmp(L);
+  $('#fee-check').textContent = cAll.bad ? `⚠ ${cAll.bad} dòng phí vượt hợp đồng tháng này` : `✓ ${cAll.n} dòng phí khớp hợp đồng`;
+  $('#fee-check').className = 'badge' + (cAll.bad ? ' bad' : '');
+  const sent = `${mlab(M)}: cửa hàng bị trừ tổng ${vnd(total)} phí và khấu trừ` + (plat.length ? `, trong đó phí sàn ${vnd(sum(plat))}` + (sales('platform') ? ` (${(sum(plat) / sales('platform') * 100).toFixed(1).replace('.', ',')}% doanh số qua sàn)` : '') : '') + '.' +
+    (cAll.bad ? ` Có ${cAll.bad} dòng bị trừ nhiều hơn hợp đồng, tổng vượt ${vnd(cAll.over)}: các đơn này đã có trong hàng đợi xử lý (phí vượt hoặc thu trùng).` : ' Mọi khoản phí có biểu hợp đồng đều trừ đúng.');
+  const sub = a => { const m = new Map(); a.forEach(l => { const k = `${l.group}|${l.provider}|${l.type}`; m.set(k, [...(m.get(k) || []), l]); }); return [...m].sort((x, y) => sum(y[1]) - sum(x[1])); };
+  const gs = groups.map(([g, a]) => { const sl = sales(g[0]), amt = sum(a);
+    return `<div class="fg"><div class="fgh"><i style="background:${g[2]}"></i><b>${esc(g[1])}</b><b class="num">${vnd(amt)}</b></div>
+      <div class="fbar"><i style="width:${(amt / max * 100).toFixed(1)}%;background:${g[2]}"></i></div>
+      <div class="small">${sl && g[0] !== 'tax' ? `${(amt / sl * 100).toFixed(1).replace('.', ',')}% trên ${vnd(sl)} doanh số đã quyết toán · ` : ''}${status(a)}</div>
+      ${sub(a).map(([k, b]) => `<div class="frow${S.fee.key === k ? ' on' : ''}" data-fk="${esc(k)}" role="button" tabindex="0"><span>${esc(PROVN[b[0].provider] || b[0].provider)} · ${esc(ftn(b[0]))}${b[0].note && b[0].type !== 'account_fee' ? ` <span class="small">(${esc(b[0].note)})</span>` : ''}</span><span class="small">${b.length} dòng</span><b class="num">${vnd(sum(b))}</b></div>`).join('')}</div>`; }).join('');
+  // xu hướng theo tháng: cột chồng theo nhóm
+  const mt = F.months.map(m => [m, FG.map(g => [g, sum(F.lines.filter(l => l.month === m && l.group === g[0]))])]), mx = Math.max(...mt.map(([, a]) => a.reduce((s, x) => s + x[1], 0)));
+  const trend = `<div class="ftr">${mt.map(([m, a]) => { const t = a.reduce((s, x) => s + x[1], 0);
+      return `<button class="fcol${m === M ? ' on' : ''}" data-fm="${m}" title="${esc(mlab(m))}: ${a.filter(x => x[1]).map(([g, v]) => `${g[1]} ${vnd(v)}`).join(' · ')}"><span class="num small">${vnd(t)}</span><span class="stk" style="height:${(t / mx * 150).toFixed(0)}px">${a.filter(x => x[1]).map(([g, v]) => `<i style="flex:${v};background:${g[2]}"></i>`).join('')}</span><span>${esc(mlab(m))}${m >= asMonth ? '*' : ''}</span></button>`; }).join('')}</div>
+    <div class="flg">${FG.filter(g => F.lines.some(l => l.group === g[0])).map(g => `<span><i style="background:${g[2]}"></i>${esc(g[1])}</span>`).join('')}</div>
+    <p class="small">Theo tháng quyết toán (ngày nhà cung cấp trừ tiền). Bấm một cột để chọn tháng.${F.months.some(m => m >= asMonth) ? ' * tháng chưa hết.' : ''}</p>`;
+  $('#fees').innerHTML = `<p class="msum">${esc(sent)}</p><div class="card"><div class="filters">${F.months.map(m => `<button data-fm="${m}" aria-pressed="${m === M}">${esc(mlab(m))}</button>`).join('')}</div>${gs}</div><div class="card"><h3>Phí theo tháng</h3>${trend}</div>`;
+  renderFeeEv();
+}
+function renderFeeEv() {
+  const F = S.m.fee_ledger, k = S.fee && S.fee.key; if (!k) { $('#fee-ev').innerHTML = ''; return; }
+  const [g, p, t] = k.split('|'), L = F.lines.filter(l => l.month === S.fee.month && l.group === g && l.provider === p && l.type === t), tot = L.reduce((s, l) => s + l.amount, 0);
+  const anyC = L.some(l => l.contract != null);
+  $('#fee-ev').innerHTML = `<div class="card fev"><h3>Bằng chứng: ${esc(PROVN[p] || p)} · ${esc(ftn(L[0]))} · ${esc(mlab(S.fee.month))}</h3>
+    <p class="small">${L.length} dòng ${g === 'bank' ? 'sao kê' : 'quyết toán'}, tổng ${vnd(tot)} = đúng số trên thẻ. ${anyC ? '"Theo hợp đồng" là số engine tính cho đúng đơn đó theo hợp đồng hiệu lực ngày giao dịch (Phụ lục A).' : 'Khoản này không có trong biểu phí hợp đồng thanh toán: đối chiếu với thỏa thuận riêng (ví dụ hợp đồng quảng cáo) hoặc thông báo phạt của sàn.'}</p>
+    <div class="tw"><table><thead><tr><th>Ngày trừ</th><th>Đợt · dòng</th><th>Đơn</th><th class="r">Bị trừ</th>${anyC ? '<th class="r">Theo hợp đồng</th><th class="r">Chênh</th>' : ''}<th>Sao kê</th></tr></thead><tbody>
+    ${L.slice(0, 300).map(l => { const d = l.contract == null ? null : l.amount - l.contract;
+      return `<tr class="${d ? 'over' : ''}"><td>${esc(d2(l.date))}</td><td class="mono small">${esc([l.stl, l.id].filter(Boolean).join(' · '))}</td><td>${l.order ? `<button class="lnk" data-o="${esc(l.order)}">${esc(l.order)}</button>` : '<span class="small">không gắn đơn</span>'}</td><td class="r num">${vnd(l.amount)}</td>${anyC ? `<td class="r num">${l.contract == null ? '—' : vnd(l.contract)}</td><td class="r num">${d ? vnd(d) : d === 0 ? '0' : '—'}</td>` : ''}<td class="mono small">${esc(l.bank || 'chưa chi trả')}</td></tr>`; }).join('')}
+    </tbody><tfoot><tr><td colspan="3"><b>Tổng</b></td><td class="r num"><b>${vnd(tot)}</b></td>${anyC ? `<td class="r num">${vnd(L.reduce((s, l) => s + (l.contract || 0), 0))}</td><td class="r num">${vnd(L.reduce((s, l) => s + (l.contract == null ? 0 : l.amount - l.contract), 0))}</td>` : ''}<td></td></tr></tfoot></table></div></div>`;
+}
+
+const PRESETS = [['Bản tin tiền hôm nay', ''], ['Khi nào tiền về?', 'Khi nào tiền về?'], ['Tôi đang thiếu bao nhiêu, đòi ai?', 'Tôi đang thiếu bao nhiêu, đòi ai?'], ['Có tiền của khách phải trả lại không?', 'Có tiền của khách phải trả lại không?'], ['Kênh nào nên đổi?', 'Kênh nào phí cao, nên đổi không?'], ['Phí có bị tăng không?', 'Phí MoMo có bị tăng không?'], ['Tháng trước mất bao nhiêu phí sàn?', 'Tháng trước tôi mất bao nhiêu cho phí sàn?'], ['Doanh thu thật để vay vốn?', 'Doanh thu thật để vay vốn là bao nhiêu?']];
 function renderAsk() {
   $('#ask-presets').innerHTML = PRESETS.map(([l, q]) => `<button data-ask="${esc(q || ' ')}">${esc(l)}</button>`).join('');
   $('#ask-form').onsubmit = e => { e.preventDefault(); const q = $('#ask-q').value.trim(); if (q) askTrueNet(q); };
@@ -309,7 +358,9 @@ async function openAdmin() {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp],[data-ids],[data-ask]'); if (!t) return;
+  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp],[data-ids],[data-ask],[data-fm],[data-fk]'); if (!t) return;
+  if (t.dataset.fm) { S.fee = {month: t.dataset.fm, key: null}; renderFees(); return; }
+  if (t.dataset.fk) { S.fee.key = S.fee.key === t.dataset.fk ? null : t.dataset.fk; renderFees(); if (S.fee.key) $('#fee-ev').scrollIntoView({behavior: 'smooth', block: 'nearest'}); return; }
   if (t.dataset.login) login(t.dataset.login);
   else if (t.dataset.f) { S.orderFilter = null; if (t.dataset.f !== 'clear') S.filter = t.dataset.f; renderFilters(); renderQueue(); }
   else if (t.dataset.ids) { S.orderFilter = {label: t.dataset.label, ids: t.dataset.ids.split(',')}; renderFilters(); await renderQueue(); $('#queue-band').scrollIntoView({behavior: 'smooth'}); }
@@ -319,7 +370,7 @@ document.addEventListener('click', async e => {
   else if (t.dataset.dp) openCase(t.dataset.dp, true, '#dp-case');
   else if (t.dataset.o) openCase(t.dataset.o);
 });
-document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.mrow[data-ids]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
+document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.mrow[data-ids],.frow[data-fk]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
 $('#logout').onclick = () => { try { sessionStorage.removeItem('truenet_user'); } catch (e) {} S.u = null; S.m = null; clearPanels(); showLogin(); };
 $('#otherGo').onclick = () => login(`${$('#otherRole').value}-${$('#other').value}`);
 $('#rerun').onclick = async () => { $('#rerun').disabled = true; try { const r = await post('/api/runs'); toast(`Đã chạy lại: ${r.summary.orders} đơn trong ${r.summary.seconds}s`); openAdmin(); } catch (e) { toast(e.message); } $('#rerun').disabled = false; };

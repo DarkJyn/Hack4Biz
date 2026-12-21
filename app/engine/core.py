@@ -431,6 +431,7 @@ class Engine:
             out[mid]['money_map'] = self.money_map(g, mid, out[mid])
             out[mid]['cash_calendar'] = self.cash_calendar(g)
             out[mid]['fee_changes'] = self.fee_changes(g)
+            out[mid]['fee_ledger'] = self.fee_ledger(g, mid)
             out[mid]['channel_advice'] = advise(out[mid])
         return out
 
@@ -524,6 +525,50 @@ class Engine:
         near = lambda x, m, o: abs(x - m) < cap and abs(x - m) < abs(x - o)
         if any(near(x, a, b) for x in xs[j:]) or any(near(x, b, a) for x in xs[:i0 + 1]): return None
         return j, a, b, i0
+
+    PLATFORMS = ('SHOPEE', 'TIKTOK', 'LAZADA', 'SHOPEEFOOD', 'GRABFOOD')
+    CARRIERS = ('GHN', 'GHTK', 'JNT')
+    FEE_TYPES = ('payment_fee', 'commission', 'shipping_fee', 'penalty', 'adjustment', 'withholding')
+
+    def fee_ledger(self, g, mid):
+        """Sổ phí: mọi khoản bị trừ trên dòng quyết toán của cửa hàng, theo tháng quyết toán.
+        Nhóm theo bên thu (sàn / cổng-ví / hãng COD) và loại; so với số theo hợp đồng của đúng đơn đó.
+        Mỗi dòng giữ mã dòng quyết toán, mã đợt, mã đơn, mã dòng sao kê để làm bằng chứng."""
+        sl = self.sl[(self.sl.merchant_id == mid)]
+        fee = sl[sl.line_type.isin(self.FEE_TYPES)].copy()
+        sale = sl[sl.line_type.isin(('sale', 'platform_subsidy'))]
+        d = g.set_index('order_id')
+        ship = self.o.set_index('order_id').shipping_merchant_vnd
+        # hợp đồng theo từng (đơn, loại): phí thanh toán/thu hộ, hoa hồng, khấu trừ, phí ship nhà bán chịu
+        exp_of = {'payment_fee': 'processing_fee', 'commission': 'commission', 'withholding': 'withholding'}
+        def group(r):
+            if r.line_type == 'withholding': return 'tax'
+            if r.provider_code in self.PLATFORMS: return 'platform'
+            if r.provider_code in self.CARRIERS: return 'cod'
+            return 'payment'
+        lines, used = [], set()
+        for r in fee.sort_values(['settlement_date', 'line_id']).itertuples():
+            amt = -int(r.amount_vnd); oid = r.oid if isinstance(r.oid, str) else None
+            exp = None
+            if oid and oid in d.index and (oid, r.line_type) not in used:
+                used.add((oid, r.line_type))
+                if r.line_type in exp_of:
+                    v = d.at[oid, exp_of[r.line_type]]; exp = int(v) if pd.notna(v) else None
+                elif r.line_type == 'shipping_fee': exp = int(ship.get(oid, 0))
+            elif oid and r.line_type in exp_of: exp = 0                 # dòng phí thứ hai cho cùng đơn (vd thu trùng): hợp đồng không có
+            lines.append(dict(id=r.line_id, stl=r.settlement_id, month=str(r.settlement_date)[:7], date=str(r.settlement_date)[:10], provider=r.provider_code,
+                              type=r.line_type, group=group(r), order=oid, amount=amt, contract=exp, bank=r.statement_line_id if isinstance(r.statement_line_id, str) else None,
+                              note=str(r.description) if r.line_type in ('penalty', 'adjustment') else None))
+        bfee = self.bs[(self.bs.merchant_id == mid) & (self.bs.statement_line_id.map(self.bs_kind) == 'account_fee')]
+        for r in bfee.sort_values('booking_date').itertuples():          # phí tài khoản ngân hàng: lấy thẳng từ sao kê
+            lines.append(dict(id=r.statement_line_id, stl=None, month=str(r.booking_date)[:7], date=str(r.booking_date)[:10], provider='BANK', type='account_fee',
+                              group='bank', order=None, amount=-int(r.amount_vnd), contract=None, bank=r.statement_line_id, note=str(r.description)))
+        sales = {}
+        for r in sale.itertuples():
+            k = (str(r.settlement_date)[:7], r.provider_code); sales[k] = sales.get(k, 0) + int(r.amount_vnd)
+        months = sorted({l['month'] for l in lines} | {k[0] for k in sales})
+        return dict(months=months, lines=lines, sales=[dict(month=m, provider=p, amount=a) for (m, p), a in sorted(sales.items())],
+                    as_of=CUTOFF.isoformat())
 
     def fee_changes(self, g):
         """Với mỗi (nhà cung cấp, tuyến) của cửa hàng: bps phí thực trừ theo ngày giao dịch -> điểm gãy -> đối chiếu hợp đồng."""

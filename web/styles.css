@@ -101,3 +101,19 @@ section[id],#queue-band{scroll-margin-top:72px}
 .fchg{margin-top:8px;font-size:13px;border-left:3px solid var(--g);background:var(--mist);padding:6px 8px;border-radius:6px}.fchg.bad{border-color:var(--red);background:var(--redm)}
 .msum{grid-column:1/-1;margin:0;font-size:18px;font-weight:500;max-width:90ch}.mfull{grid-column:1/-1}
 @media(max-width:600px){.top{position:static}.top .w{padding-block:6px;gap:6px}.brand .small{display:none}}
+:root{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b)}
+.fees{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}.fees .msum{grid-column:1/-1}
+.fg{padding:12px 0;border-top:1px solid var(--line)}.fg:first-of-type{border-top:0}
+.fgh{display:flex;align-items:center;gap:8px}.fgh b.num{margin-left:auto}.fgh i,.flg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.fbar{height:8px;margin:6px 0;border-radius:4px;background:var(--line)}.fbar i{display:block;height:100%;border-radius:4px}
+.fst{font-weight:600}.fst.fok{color:var(--gd)}.fst.fbad{color:var(--red)}
+.frow{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:6px 8px;margin-top:4px;border-radius:8px;cursor:pointer}
+.frow:hover,.frow.on{background:var(--mist)}.frow:focus-visible{outline:3px solid var(--g)}
+.ftr{display:flex;gap:14px;align-items:flex-end;min-height:200px;padding-top:8px}
+.fcol{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;background:none;border:0;padding:6px;border-radius:10px;cursor:pointer;color:var(--ink)}
+.fcol.on{background:var(--mist)}.stk{display:flex;flex-direction:column-reverse;gap:2px;width:44px}.stk i{display:block;min-height:2px;border-radius:4px}
+.flg{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:13px}.flg span{display:inline-flex;align-items:center;gap:6px}
+.fev{margin-top:16px}.fev tr.over td{background:var(--redm)}.fev .r{text-align:right}.mono{font-family:ui-monospace,monospace}
+.badge.bad{background:var(--redm);color:var(--red)}
+@media(max-width:860px){.fees{grid-template-columns:1fr}}
+.tw{overflow-x:auto}
