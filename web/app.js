@@ -18,10 +18,18 @@ async function api(path, opt = {}) {
 const post = (p, b) => api(p, {method: 'POST', body: JSON.stringify(b || {})});
 function toast(t) { let el = $('#toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = t; clearTimeout(el._t); el._t = setTimeout(() => el.remove(), 4000); }
 const P = c => 'P' + c.tier;
+const ICON = {home:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', flow:'M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4',
+  list:'m3 6 2 2 4-4M3 14l2 2 4-4M13 6h8M13 14h8M3 20h18', cal:'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+  receipt:'M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-3 2-3-2-3 2-3-2-3 2zM8 8h8M8 12h8M8 16h5', card:'M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20',
+  shield:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4', chat:'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', check:'M20 6 9 17l-5-5',
+  alert:'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01', x:'M18 6 6 18M6 6l12 12', file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h4',
+  info:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01', clock:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2'};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const pct = (a, b) => b ? (a / b * 100).toFixed(1).replace('.', ',') + '%' : '—';
 
 /* ---------- đăng nhập ---------- */
 async function showLogin() {
-  ['#merchant','#bank','#disputes','#admin'].forEach(s => $(s).hidden = true); $('#login').hidden = false; $('#logout').hidden = true; $('#who').textContent = '';
+  ['#merchant','#bank','#disputes','#admin','#side','#ask-open'].forEach(s => $(s).hidden = true); closeAsk(); $('#login').hidden = false; $('#logout').hidden = true; $('#who').textContent = ''; $('#store').textContent = '';
   const ps = await api('/api/personas');
   const pick = ps.filter(p => ['MCH-018','MCH-011'].includes(p.merchant_id) || !p.merchant_id);
   $('#personas').innerHTML = pick.map(p => `<button data-login="${esc(p.id)}"><b>${esc(p.name)}</b><span class="small">${esc(ROLE[p.role])}${p.merchant_id ? ' · ' + esc(p.merchant_id) : ''}</span></button>`).join('');
@@ -29,20 +37,38 @@ async function showLogin() {
   $('#other').innerHTML = ms.map(x => { const [id, n] = x.split('|'); return `<option value="${esc(id)}">${esc(id)} · ${esc(n)}</option>`; }).join('');
 }
 function clearPanels() {   // xóa sạch DOM của phiên trước: không để lại dữ liệu cửa hàng cũ, không trùng id phần tử
-  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#fees', '#fee-ev', '#fee-check', '#map-check', '#cal', '#ask-out', '#ask-presets', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
+  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#fees', '#fee-ev', '#fee-check', '#map-check', '#cal', '#ask-out', '#ask-presets', '#map-sum', '#side', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
   ['#h-title', '#h-sub', '#c-title', '#c-sub'].forEach(s => { const e = $(s); if (e) e.textContent = ''; });
 }
 async function login(id) {
   S.u = null; S.m = null; S.cases = []; S.sel = null; clearPanels();   // xóa toàn bộ trạng thái phiên trước
   try { S.u = await api('/api/me', {headers: {'X-User-Id': id}}); } catch (e) { toast('Không đăng nhập được: ' + e.message); return; }
+  closeAsk(); $('#side').hidden = true; $('#ask-open').hidden = true;
   try { sessionStorage.setItem('truenet_user', id); } catch (e) {}
   $('#login').hidden = true; $('#logout').hidden = false;
   $('#who').textContent = `${S.u.name} · ${ROLE[S.u.role]}`;
+  $('#store').textContent = S.u.merchant_id ? '' : ROLE[S.u.role];
   if (S.u.merchant_id) return openMerchant(S.u.merchant_id);
   if (S.u.role === 'bank_rm') return openBank();
   if (S.u.role === 'bank_disputes') return openDisputes();
   return openAdmin();
 }
+
+/* ---------- điều hướng ---------- */
+const NAV = [['ov', 'Tổng quan', 'home'], ['map-band', 'Dòng tiền', 'flow'], ['cal-band', 'Lịch tiền về', 'cal'], ['queue-band', 'Việc cần làm', 'list'],
+  ['fee-band', 'Phí đã trả', 'receipt'], ['rails-band', 'Kênh thu tiền', 'card'], ['pass-band', 'Hộ chiếu doanh thu', 'shield']];
+let spy = null;
+function renderNav() {
+  const act = S.cases.filter(c => c.tier <= 2).length;
+  $('#side').innerHTML = NAV.map(([id, l, i]) => `<a href="#${id}" data-nav="${id}">${ic(i)}<span>${l}</span>${id === 'queue-band' && act ? `<span class="n red">${act}</span>` : ''}</a>`).join('') +
+    '<div class="sep"></div><a href="#" data-askopen="1">' + ic('chat') + '<span>Hỏi TrueNet</span></a>';
+  $('#side').hidden = false; $('#ask-open').hidden = false; $('#ask-open').innerHTML = ic('chat') + '<span>Hỏi TrueNet</span>'; $('#ask-open').setAttribute('aria-label', 'Hỏi TrueNet');
+  if (spy) spy.disconnect();
+  spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) $('#side').querySelectorAll('a[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === e.target.id)); }), {rootMargin: '-45% 0px -50% 0px'});
+  NAV.forEach(([id]) => spy.observe($('#' + id)));
+}
+function openAsk() { $('#ask-drawer').hidden = false; $('#ask-scrim').hidden = false; $('#ask-open').setAttribute('aria-expanded', 'true'); setTimeout(() => $('#ask-q').focus(), 50); }
+function closeAsk() { $('#ask-drawer').hidden = true; $('#ask-scrim').hidden = true; $('#ask-open').setAttribute('aria-expanded', 'false'); }
 
 /* ---------- cửa hàng ---------- */
 async function openMerchant(mid, focus) {
@@ -50,62 +76,81 @@ async function openMerchant(mid, focus) {
   const [m, all] = await Promise.all([api(`/api/merchants/${mid}/summary`), api(`/api/merchants/${mid}/cases?filter=everything`)]);
   S.m = m; S.cases = all;
   $('#asof').textContent = '02/12/2026';
-  S.orderFilter = null; renderHero(); renderMap(); renderFees(); renderAsk(); renderCal(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
+  S.orderFilter = null; $('#store').textContent = `${m.trade_name} · ${mid}`; renderNav(); renderHero(); renderMap(); renderFees(); renderAsk(); renderCal(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
   const first = focus || (all.filter(c => c.tier < 4)[0] || all[0]).order_id;
   await openCase(first, !!focus);
 }
 function renderHero() {
-  const h = S.m.hero;
-  $('#h-title').textContent = `${S.m.trade_name}: ${vnd(h.short)} đang bị thiếu` + (h.customer_money ? `, ${vnd(h.customer_money)} là tiền của khách` : '');
-  $('#h-sub').textContent = `${h.orders} đơn đã được tính lại theo hợp đồng và lịch làm việc. ${h.action_n} khoản cần người duyệt hành động, ${h.books_n} khoản chỉ cần sửa sổ, và ${h.in_transit_n} khoản (${vnd(h.in_transit)}) đang về đúng hạn: không cần làm gì.`;
-  $('#kpis').innerHTML = [['r', vnd(h.short), `Cần đòi · ${h.short_n} khoản` + (S.m.money_map && S.m.money_map.book_only.n ? ` (gồm ${S.m.money_map.book_only.n} khoản sổ báo đã thu nhưng không có tiền)` : '')], ['r', vnd(S.m.money_map ? S.m.money_map.customer_refund_due : h.customer_money), `Phải hoàn cho khách · ${h.customer_n} khoản`], ['k', vnd(h.in_transit), `Đang về, không cần làm gì · ${h.in_transit_n} khoản`], ['k', S.m.match_rate + '%', 'Đơn khớp hoàn toàn tiền và sổ']]
-    .map(([c, b, s]) => `<div class="kpi ${c}"><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  const h = S.m.hero, M = S.m.money_map;
+  $('#h-store').textContent = `${S.m.trade_name} · ${S.m.merchant_id}`;
+  $('#h-title').innerHTML = `<span class="amt num">${esc(vnd(h.short))}</span> đang bị thiếu`;
+  $('#h-sub').textContent = `${h.orders} đơn đã tính lại theo hợp đồng · ${h.action_n} việc cần duyệt · ${h.books_n} chỉ sửa sổ`;
+  const refund = M ? M.customer_refund_due : h.customer_money;
+  $('#kpis').innerHTML = [['red', 'alert', 'Cần đòi', vnd(h.short), `${h.short_n} khoản`, '#queue-band'],
+    ['amb', 'file', 'Phải hoàn cho khách', vnd(refund), refund ? `${h.customer_n} khoản · xử lý trước` : 'không có', '#map-band'],
+    ['blue', 'clock', 'Đang về, trong hạn', vnd(h.in_transit), `${h.in_transit_n} khoản · không cần làm gì`, '#cal-band'],
+    ['ok', 'check', 'Đơn khớp hoàn toàn', S.m.match_rate + '%', 'tiền và sổ', '#queue-band']]
+    .map(([c, i, l, b, s, href]) => `<a class="kpi ${c}" href="${href}"><span class="lab">${ic(i)}${esc(l)}</span><b>${esc(b)}</b><span class="small">${esc(s)}</span></a>`).join('');
   const D = {'MCH-018': [['ORD-00047','Tiền có rủi ro'], ['ORD-02186','Không mất, không đòi'], ['PASS','Doanh thu thật ≠ tiền vào TK']], 'MCH-011': [['ORD-00373','Tiền của khách']]}[S.m.merchant_id] || [];
-  $('#demos').innerHTML = D.map(([id, l]) => `<button data-demo="${id}">${esc(l)}<small>${id === 'PASS' ? esc(S.m.merchant_id) : esc(id)}</small></button>`).join('') || '<span class="small ink">Các tình huống trình diễn thuộc MCH-018 và MCH-011.</span>';
+  $('#demos').innerHTML = D.map(([id, l]) => `<button data-demo="${id}">${esc(l)}<small>${id === 'PASS' ? esc(S.m.merchant_id) : esc(id)}</small></button>`).join('') || '<span class="small">Có ở MCH-018 và MCH-011</span>';
+  $('.demo').hidden = !D.length;
 }
 /* ---------- Mỗi đồng có địa chỉ ---------- */
+function waterfall(steps) {
+  let run = 0; const pts = steps.map(s => { const a = s.amt || 0; let lo, hi;
+    if (s.k === 'tot') { lo = 0; hi = a; run = a; } else if (s.k === '-') { hi = run; lo = run - a; run = lo; } else { lo = Math.min(run, run + a); hi = Math.max(run, run + a); run += a; }
+    return {...s, lo, hi}; });
+  const mx = Math.max(1, ...pts.map(p => p.hi));
+  return `<div class="wf">${pts.filter(p => p.k === 'tot' || p.amt).map(p => { const sign = p.k === 'tot' ? '' : p.k === '-' || p.amt < 0 ? '−' : '+';
+    return `<div class="wf-row ${p.k === 'tot' ? 'tot' : ''} ${p.cls || ''}" ${p.ids && p.ids.length ? `data-ids="${esc(p.ids.join(','))}" data-label="${esc(p.label)}" role="button" tabindex="0"` : ''}>
+      <span class="lb">${esc(p.label)}${p.n ? ` <span class="c">${p.n}</span>` : ''}${p.tip ? ` <span class="tip" tabindex="0" data-tip="${esc(p.tip)}"></span>` : ''}</span>
+      <span class="tr"><i style="left:${(p.lo / mx * 100).toFixed(2)}%;width:${((p.hi - p.lo) / mx * 100).toFixed(2)}%"></i></span>
+      <b>${sign}${esc(vnd(Math.abs(p.amt)))}</b></div>`; }).join('')}</div>`;
+}
 function renderMap() {
   const M = S.m.money_map; if (!M) { $('#map-band').hidden = true; return; } $('#map-band').hidden = false;
-  const B = M.buckets, top = Math.max(M.paid, 1), btop = Math.max(M.bank_total, M.sales_in_bank, 1);
-  const row = (cls, sign, label, amt, note, ids, max) => { if (sign === '+' && amt < 0) { sign = '−'; amt = -amt; } return `<div class="mrow ${cls}" ${ids && ids.length ? `data-ids="${esc(ids.join(','))}" data-label="${esc(label)}" role="button" tabindex="0" title="Xem ${ids.length} đơn"` : ''}>
-    <span class="sg">${sign}</span><span class="lb">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span><b class="num">${vnd(amt)}</b><i style="width:${Math.min(100, Math.abs(amt) / max * 100)}%"></i></div>`; };
-  const left = [row('tot', '', 'Giá trị đơn đã thu tiền', M.paid, 'số khách phải trả trên các đơn có thu thành công (đơn hủy không tính)', null, top),
-    row('', '−', 'Phí, hoa hồng, khấu trừ đúng hợp đồng', M.deductions, 'tính theo hợp đồng hiệu lực tại ngày giao dịch (Phụ lục A)', null, top),
-    row('tot', '=', 'Cửa hàng đáng nhận', M.entitled, '', null, top),
-    row('wait', '−', 'Đang về, còn trong hạn', B.in_transit.amount, `${B.in_transit.n} khoản · không cần làm gì`, B.in_transit.orders, top),
-    M.short_by.partner.amount ? row('bad', '−', 'Đối tác còn nợ: cần đòi', M.short_by.partner.amount, `${M.short_by.partner.n} khoản · cổng thanh toán, sàn, hãng vận chuyển chưa trả đủ`, M.short_by.partner.orders, top) : '',
-    M.short_by.customer.amount ? row('bad', '−', 'Khách trả thiếu: cần thu nốt', M.short_by.customer.amount, `${M.short_by.customer.n} khoản · hoặc lập điều chỉnh giảm giá`, M.short_by.customer.orders, top) : '',
-    B.refunded.amount ? row('', '−', 'Đã hoàn cho khách, sổ chưa đảo', B.refunded.amount, `${B.refunded.n} khoản · không phải mất`, B.refunded.orders, top) : '',
-    B.customer_money.amount ? row('cust', '+', 'Tiền của khách đang nằm ở cửa hàng', B.customer_money.amount, `${B.customer_money.n} khoản · phải hoàn cho khách ${vnd(M.customer_refund_due)} (số khách đã trả; tiền về ít hơn vì cổng đã trừ phí) · xử lý trước`, B.customer_money.orders, top) : '',
-    row('tot', '=', 'Đã về, quy về từng đơn', M.received, '', null, top),
-    M.book_only.amount ? row('bad note', '!', 'Sổ báo đã thu nhưng không có tiền', M.book_only.amount, `${M.book_only.n} khoản · POS báo thu hoặc gắn nhầm đơn; không có giao dịch thành công nên nằm ngoài tiền đáng nhận, vẫn tính vào "cần đòi"`, M.book_only.orders, top) : ''].join('');
-  const right = [row('tot', '', 'Đã về, quy về từng đơn', M.received, '', null, btop),
-    M.cash ? row('', '−', 'Tiền mặt ở két (không qua ngân hàng)', M.cash, '', null, btop) : '',
-    row('', '=', 'Đi qua ngân hàng', M.via_bank, '', null, btop),
-    M.unlinked_adjustments ? row('', '+', 'Cấn trừ trên payout không gắn đơn', M.unlinked_adjustments, 'theo thỏa thuận khác, ví dụ phí quảng cáo; không phải thất thoát', null, btop) : '',
-    M.transfers_unapplied ? row('', '+', 'Chuyển khoản của khách chưa gắn đơn', M.transfers_unapplied, 'tiền đã vào, đang chờ khớp đơn', null, btop) : '',
-    row('tot', '=', 'Tiền bán hàng vào tài khoản', M.sales_in_bank, '', null, btop),
-    ...Object.entries(M.non_sales).map(([k, a]) => row(k === 'owner_capital' ? 'aml' : '', a < 0 ? '−' : '+', 'Không phải doanh thu: ' + (KIND[k] || k), Math.abs(a), k === 'owner_capital' ? (S.m.aml_signals || []).map(x => `${x.line} ngày ${d2(x.date)}`).join(', ') + ' · không tính vào doanh thu đã xác minh' : '', null, btop)),
-    row('tot', '=', 'Tổng tiền trên sao kê', M.bank_total, `${M.bank_lines} dòng sao kê`, null, btop)].join('');
-  const cap = M.non_sales.owner_capital || 0, shortAll = B.short.amount + M.book_only.amount;
-  const sum = `Khách trả ${vnd(M.paid)} → sau phí đúng hợp đồng cửa hàng đáng nhận ${vnd(M.entitled)}. Đã về ${vnd(M.received)}, đang về đúng hạn ${vnd(B.in_transit.amount)} (không cần làm gì), cần đòi ${vnd(shortAll)}` +
-    (B.customer_money.amount ? `, phải hoàn cho khách ${vnd(M.customer_refund_due)}` : '') + `.` + (cap ? ` Sao kê có ${vnd(M.bank_total)} nhưng ${vnd(cap)} là tiền chủ nạp vào, không phải doanh thu.` : '');
-  const fc = (S.m.fee_changes || []).map(f => `<div class="fchg ${f.verdict === 'contract_change' ? '' : 'bad'}"><b>Thuật toán phát hiện đổi biểu phí:</b> ${esc(f.note)}</div>`).join('');
-  $('#map').innerHTML = `<p class="msum" id="map-sum">${esc(sum)}</p><div class="card"><h3>Từ đơn hàng</h3>${left}</div><div class="card"><h3>Đến tài khoản ngân hàng</h3>${right}</div>${fc ? `<div class="mfull">${fc}</div>` : ''}`;
+  const B = M.buckets, sb = M.short_by;
+  const left = waterfall([
+    {k: 'tot', label: 'Khách đã trả', amt: M.paid, tip: 'Số khách phải trả trên các đơn có thu tiền thành công; đơn hủy không tính.'},
+    {k: '-', label: 'Phí theo hợp đồng', amt: M.deductions, tip: 'Phí, hoa hồng, khấu trừ tính theo hợp đồng hiệu lực ngày giao dịch (Phụ lục A).'},
+    {k: 'tot', label: 'Đáng nhận', amt: M.entitled},
+    {k: '-', label: 'Đang về, trong hạn', amt: B.in_transit.amount, n: B.in_transit.n, ids: B.in_transit.orders, cls: 'wait', tip: 'Chưa tới hạn payout: không cần làm gì.'},
+    {k: '-', label: 'Đối tác còn nợ', amt: sb.partner.amount, n: sb.partner.n, ids: sb.partner.orders, cls: 'bad', tip: 'Cổng thanh toán, sàn, hãng vận chuyển chưa trả đủ: cần đòi.'},
+    {k: '-', label: 'Khách trả thiếu', amt: sb.customer.amount, n: sb.customer.n, ids: sb.customer.orders, cls: 'bad'},
+    {k: '-', label: 'Đã hoàn khách, sổ chưa đảo', amt: B.refunded.amount, n: B.refunded.n, ids: B.refunded.orders, tip: 'Không phải mất: chỉ cần sửa sổ.'},
+    {k: '+', label: 'Tiền của khách đang giữ', amt: B.customer_money.amount, n: B.customer_money.n, ids: B.customer_money.orders, cls: 'cust', tip: `Thu trùng hoặc đơn hủy chưa hoàn. Phải hoàn cho khách ${vnd(M.customer_refund_due)} (số khách đã trả).`},
+    {k: 'tot', label: 'Đã về, quy về đơn', amt: M.received}]);
+  const out = M.book_only.amount ? `<div class="wf-row out bad" data-ids="${esc(M.book_only.orders.join(','))}" data-label="Sổ báo đã thu nhưng không có tiền" role="button" tabindex="0"><span class="lb">Sổ báo đã thu, không có tiền <span class="c">${M.book_only.n}</span> <span class="tip" tabindex="0" data-tip="POS báo thu hoặc gắn nhầm đơn. Nằm ngoài tiền đáng nhận nhưng vẫn tính vào cần đòi."></span></span><span class="tr"></span><b>${esc(vnd(M.book_only.amount))}</b></div>` : '';
+  const right = waterfall([
+    {k: 'tot', label: 'Đã về, quy về đơn', amt: M.received},
+    {k: '-', label: 'Tiền mặt ở két', amt: M.cash},
+    {k: 'tot', label: 'Qua ngân hàng', amt: M.via_bank},
+    {k: '+', label: 'Cấn trừ không gắn đơn', amt: M.unlinked_adjustments, tip: 'Theo thỏa thuận khác, ví dụ phí quảng cáo. Không phải thất thoát.'},
+    {k: '+', label: 'Chuyển khoản chưa gắn đơn', amt: M.transfers_unapplied},
+    {k: 'tot', label: 'Tiền bán hàng vào TK', amt: M.sales_in_bank},
+    ...Object.entries(M.non_sales).map(([k, a]) => ({k: '+', label: KINDS[k] || k, amt: a, cls: k === 'owner_capital' ? 'aml' : '',
+      tip: k === 'owner_capital' ? `Không phải doanh thu · ${(S.m.aml_signals || []).map(x => x.line + ' ngày ' + d2(x.date)).join(', ')}` : 'Không phải doanh thu'})),
+    {k: 'tot', label: 'Tổng sao kê', amt: M.bank_total, n: M.bank_lines + ' dòng'}]);
+  const cap = M.non_sales.owner_capital || 0;
+  $('#map-sum').innerHTML = `Khách trả <b>${vnd(M.paid)}</b> → đáng nhận <b>${vnd(M.entitled)}</b> → đã về <b>${vnd(M.received)}</b>. Đang về <b style="color:var(--blue)">${vnd(B.in_transit.amount)}</b>, cần đòi <b style="color:var(--red)">${vnd(B.short.amount + M.book_only.amount)}</b>` +
+    (B.customer_money.amount ? `, phải hoàn khách <b style="color:var(--amb)">${vnd(M.customer_refund_due)}</b>` : '') + '.' + (cap ? ` Sao kê ${vnd(M.bank_total)} gồm ${vnd(cap)} tiền chủ nạp vào, không phải doanh thu.` : '');
+  const fc = (S.m.fee_changes || []).map(f => `<div class="callout ${f.verdict === 'contract_change' ? '' : 'bad'}">${ic(f.verdict === 'contract_change' ? 'info' : 'alert')}<span><b>Phát hiện đổi biểu phí</b> · ${esc(f.note)}</span></div>`).join('');
+  $('#map').innerHTML = `<div class="card"><h3>Từ đơn hàng</h3>${left}${out}</div><div class="card"><h3>Đến sao kê ngân hàng</h3>${right}</div>${fc ? `<div class="mfull">${fc}</div>` : ''}`;
   const ok = M.check.ok;
-  $('#map-check').className = 'badge ' + (ok ? 'ok' : 'ko'); $('#map-check').textContent = ok ? 'Cân khớp: chênh 0đ ở cả hai đầu' : `Chưa cân: ${vnd(M.check.orders)} / ${vnd(M.check.bank)}`;
+  $('#map-check').className = 'badge ' + (ok ? '' : 'ko'); $('#map-check').innerHTML = ok ? `${ic('check')}Cân 0đ cả hai đầu` : `${ic('alert')}Chưa cân: ${vnd(M.check.orders)} / ${vnd(M.check.bank)}`;
 }
+const KINDS = {owner_capital: 'Chủ nạp vào (góp vốn)', interest: 'Lãi tiền gửi', account_fee: 'Phí tài khoản', chargeback: 'Ghi nợ tranh chấp', customer_transfer_unreferenced: 'Chuyển khoản đã khớp riêng'};
 /* ---------- Lịch tiền về ---------- */
 function renderCal() {
   const C = S.m.cash_calendar; if (!C) return;
-  const dw = d => WD[new Date(d + 'T00:00:00Z').getUTCDay()] + ' ' + d2(d);
-  const up = C.upcoming.map(d => `<div class="day"><div class="small">${d.due <= C.as_of ? `Đến hạn ${esc(dw(d.due))} · đang trong ân hạn` : `Hạn về ${esc(dw(d.due))}`}</div><b class="num">${vnd(d.amount)}</b>
+  const up = C.upcoming.map(d => `<div class="day"><div class="d"><b>${esc(WD[new Date(d.due + 'T00:00:00Z').getUTCDay()])} ${esc(d2(d.due))}</b><span>${d.count} khoản</span></div>
+    <div class="amt">${vnd(d.amount)}</div>${d.due <= C.as_of ? '<span class="grace">đang trong ân hạn</span>' : ''}
     <div class="src">${Object.entries(d.sources).map(([k, a]) => `<span>${esc(RAILN[k] || k)} ${vnd(a)}</span>`).join('')}</div>
     <div class="small">${d.orders.map(o => `<button class="lnk" data-o="${esc(o)}">${esc(o)}</button>`).join(' ')}</div>
-    <div class="small">Chưa về sau ${esc(d2(d.recheck_after))} mới hỏi nhà cung cấp</div></div>`).join('') || '<p class="small">Không có khoản nào đang về.</p>';
-  const od = C.overdue.slice(0, 8).map(o => `<button class="late" data-o="${esc(o.order_id)}"><span><b>${esc(o.order_id)}</b> · ${esc(NAME[o.code])}</span><span class="num pos">${vnd(o.amount)}</span><span class="small">${o.code === 'PARTIAL_PAYMENT' ? `khách còn nợ, quá hạn ${o.late_bd} ngày LV` : `đối tác trả trễ ${o.late_bd} ngày LV`} · ${esc(TEAM[o.owner] || '')}</span></button>`).join('');
-  $('#cal').innerHTML = `<div><h3 class="ct">Đang về, còn trong hạn: không cần làm gì</h3><div class="days">${up}</div></div>
-    <div><h3 class="ct">Đã trễ: cần người xử lý (${C.overdue.length})</h3><div class="lates">${od || '<p class="small">Không có khoản trễ.</p>'}</div>${C.overdue.length > 8 ? `<button class="lnk" data-ids="${esc(C.overdue.map(o => o.order_id).join(','))}" data-label="Khoản đã trễ">Xem cả ${C.overdue.length} khoản trễ</button>` : ''}</div>`;
+    <div class="small">Hỏi lại nếu chưa về sau ${esc(d2(d.recheck_after))}</div></div>`).join('') || '<p class="small">Không có khoản nào đang về.</p>';
+  const od = C.overdue.slice(0, 6).map(o => `<button class="late" data-o="${esc(o.order_id)}"><span><b>${esc(o.order_id)}</b> · ${esc(NAME[o.code])}</span><span class="num pos">${vnd(o.amount)}</span><span class="small">${o.code === 'PARTIAL_PAYMENT' ? 'khách còn nợ' : 'đối tác trễ'} ${o.late_bd} ngày LV · ${esc(TEAM[o.owner] || '')}</span></button>`).join('');
+  $('#cal').innerHTML = `<div><h3 class="ct"><span class="dot"></span>Đang về · không cần làm gì</h3><div class="days">${up}</div></div>
+    <div><h3 class="ct"><span class="dot red"></span>Đã trễ · cần người xử lý (${C.overdue.length})</h3><div class="lates">${od || '<p class="small">Không có khoản trễ.</p>'}</div>${C.overdue.length > 6 ? `<button class="lnk" style="margin-top:8px" data-ids="${esc(C.overdue.map(o => o.order_id).join(','))}" data-label="Khoản đã trễ">Xem cả ${C.overdue.length} khoản</button>` : ''}</div>`;
 }
 /* ---------- Hỏi TrueNet ---------- */
 // ---------- Phí đã trả ----------
@@ -123,60 +168,60 @@ function renderFees() {
   const sum = a => a.reduce((s, l) => s + l.amount, 0);
   const sales = g => F.sales.filter(x => x.month === M && L.some(l => l.group === g && l.provider === x.provider)).reduce((s, x) => s + x.amount, 0);
   const cmp = a => { const c = a.filter(l => l.contract != null); return {n: c.length, over: c.reduce((s, l) => s + l.amount - l.contract, 0), bad: c.filter(l => l.amount !== l.contract).length, out: a.filter(l => l.contract == null && l.order == null || ['penalty', 'adjustment'].includes(l.type)).length}; };
-  const status = a => { const c = cmp(a); return c.bad ? `<span class="fst fbad">⚠ Vượt hợp đồng ${vnd(c.over)} ở ${c.bad} dòng</span>` : c.n ? `<span class="fst fok">✓ Đúng hợp đồng (${c.n} dòng đã so)</span>` : '<span class="fst">Không có biểu phí hợp đồng để so</span>'; };
+  const status = a => { const c = cmp(a); return c.bad ? `<span class="fst fbad">${ic('alert')}Vượt hợp đồng ${vnd(c.over)} · ${c.bad} dòng</span>` : c.n ? `<span class="fst fok">${ic('check')}Đúng hợp đồng · ${c.n} dòng</span>` : '<span class="fst">Ngoài biểu phí hợp đồng</span>'; };
   const total = sum(L), groups = FG.map(g => [g, L.filter(l => l.group === g[0])]).filter(([, a]) => a.length), max = Math.max(...groups.map(([, a]) => sum(a)));
   const plat = L.filter(l => l.group === 'platform'), cAll = cmp(L);
-  $('#fee-check').textContent = cAll.bad ? `⚠ ${cAll.bad} dòng phí vượt hợp đồng tháng này` : `✓ ${cAll.n} dòng phí khớp hợp đồng`;
+  $('#fee-check').innerHTML = cAll.bad ? `${ic('alert')}${cAll.bad} dòng vượt hợp đồng` : `${ic('check')}${cAll.n} dòng khớp hợp đồng`;
   $('#fee-check').className = 'badge' + (cAll.bad ? ' bad' : '');
-  const sent = `${mlab(M)}: cửa hàng bị trừ tổng ${vnd(total)} phí và khấu trừ` + (plat.length ? `, trong đó phí sàn ${vnd(sum(plat))}` + (sales('platform') ? ` (${(sum(plat) / sales('platform') * 100).toFixed(1).replace('.', ',')}% doanh số qua sàn)` : '') : '') + '.' +
-    (cAll.bad ? ` Có ${cAll.bad} dòng bị trừ nhiều hơn hợp đồng, tổng vượt ${vnd(cAll.over)}: các đơn này đã có trong hàng đợi xử lý (phí vượt hoặc thu trùng).` : ' Mọi khoản phí có biểu hợp đồng đều trừ đúng.');
+  const sent = `${mlab(M)}: bị trừ <b>${vnd(total)}</b>` + (plat.length ? ` · phí sàn <b>${vnd(sum(plat))}</b>` + (sales('platform') ? ` = ${pct(sum(plat), sales('platform'))} doanh số qua sàn` : '') : '') + '.' +
+    (cAll.bad ? ` <span class="pos">${cAll.bad} dòng vượt hợp đồng, tổng ${vnd(cAll.over)}</span> (đã có trong việc cần làm).` : ' Mọi khoản có biểu phí đều trừ đúng hợp đồng.');
   const sub = a => { const m = new Map(); a.forEach(l => { const k = `${l.group}|${l.provider}|${l.type}`; m.set(k, [...(m.get(k) || []), l]); }); return [...m].sort((x, y) => sum(y[1]) - sum(x[1])); };
   const gs = groups.map(([g, a]) => { const sl = sales(g[0]), amt = sum(a);
     return `<div class="fg"><div class="fgh"><i style="background:${g[2]}"></i><b>${esc(g[1])}</b><b class="num">${vnd(amt)}</b></div>
       <div class="fbar"><i style="width:${(amt / max * 100).toFixed(1)}%;background:${g[2]}"></i></div>
-      <div class="small">${sl && g[0] !== 'tax' ? `${(amt / sl * 100).toFixed(1).replace('.', ',')}% trên ${vnd(sl)} doanh số đã quyết toán · ` : ''}${status(a)}</div>
-      ${sub(a).map(([k, b]) => `<div class="frow${S.fee.key === k ? ' on' : ''}" data-fk="${esc(k)}" role="button" tabindex="0"><span>${esc(PROVN[b[0].provider] || b[0].provider)} · ${esc(ftn(b[0]))}${b[0].note && b[0].type !== 'account_fee' ? ` <span class="small">(${esc(b[0].note)})</span>` : ''}</span><span class="small">${b.length} dòng</span><b class="num">${vnd(sum(b))}</b></div>`).join('')}</div>`; }).join('');
+      <div class="fmeta">${sl && g[0] !== 'tax' ? `<span>${pct(amt, sl)} doanh số đã quyết toán</span>` : ''}${status(a)}</div>
+      ${sub(a).map(([k, b]) => `<div class="frow${S.fee.key === k ? ' on' : ''}" data-fk="${esc(k)}" role="button" tabindex="0"><span>${esc(PROVN[b[0].provider] || b[0].provider)} · ${esc(ftn(b[0]))}${b[0].note && b[0].type !== 'account_fee' ? ` <span class="tip" tabindex="0" data-tip="${esc(b[0].note)}"></span>` : ''}</span><span class="small">${b.length} dòng</span><b class="num">${vnd(sum(b))}</b></div>`).join('')}</div>`; }).join('');
   // xu hướng theo tháng: cột chồng theo nhóm
   const mt = F.months.map(m => [m, FG.map(g => [g, sum(F.lines.filter(l => l.month === m && l.group === g[0]))])]), mx = Math.max(...mt.map(([, a]) => a.reduce((s, x) => s + x[1], 0)));
   const trend = `<div class="ftr">${mt.map(([m, a]) => { const t = a.reduce((s, x) => s + x[1], 0);
       return `<button class="fcol${m === M ? ' on' : ''}" data-fm="${m}" title="${esc(mlab(m))}: ${a.filter(x => x[1]).map(([g, v]) => `${g[1]} ${vnd(v)}`).join(' · ')}"><span class="num small">${vnd(t)}</span><span class="stk" style="height:${(t / mx * 150).toFixed(0)}px">${a.filter(x => x[1]).map(([g, v]) => `<i style="flex:${v};background:${g[2]}"></i>`).join('')}</span><span>${esc(mlab(m))}${m >= asMonth ? '*' : ''}</span></button>`; }).join('')}</div>
     <div class="flg">${FG.filter(g => F.lines.some(l => l.group === g[0])).map(g => `<span><i style="background:${g[2]}"></i>${esc(g[1])}</span>`).join('')}</div>
-    <p class="small">Theo tháng quyết toán (ngày nhà cung cấp trừ tiền). Bấm một cột để chọn tháng.${F.months.some(m => m >= asMonth) ? ' * tháng chưa hết.' : ''}</p>`;
-  $('#fees').innerHTML = `<p class="msum">${esc(sent)}</p><div class="card"><div class="filters">${F.months.map(m => `<button data-fm="${m}" aria-pressed="${m === M}">${esc(mlab(m))}</button>`).join('')}</div>${gs}</div><div class="card"><h3>Phí theo tháng</h3>${trend}</div>`;
+    <p class="small" style="margin-top:8px">Theo tháng nhà cung cấp trừ tiền${F.months.some(m => m >= asMonth) ? ' · * tháng chưa hết' : ''}</p>`;
+  $('#fees').innerHTML = `<p class="msum">${sent}</p><div class="card"><div class="filters">${F.months.map(m => `<button data-fm="${m}" aria-pressed="${m === M}">${esc(mlab(m))}</button>`).join('')}</div>${gs}</div><div class="card"><h3>Phí theo tháng</h3>${trend}</div>`;
   renderFeeEv();
 }
 function renderFeeEv() {
   const F = S.m.fee_ledger, k = S.fee && S.fee.key; if (!k) { $('#fee-ev').innerHTML = ''; return; }
   const [g, p, t] = k.split('|'), L = F.lines.filter(l => l.month === S.fee.month && l.group === g && l.provider === p && l.type === t), tot = L.reduce((s, l) => s + l.amount, 0);
   const anyC = L.some(l => l.contract != null);
-  $('#fee-ev').innerHTML = `<div class="card fev"><h3>Bằng chứng: ${esc(PROVN[p] || p)} · ${esc(ftn(L[0]))} · ${esc(mlab(S.fee.month))}</h3>
-    <p class="small">${L.length} dòng ${g === 'bank' ? 'sao kê' : 'quyết toán'}, tổng ${vnd(tot)} = đúng số trên thẻ. ${anyC ? '"Theo hợp đồng" là số engine tính cho đúng đơn đó theo hợp đồng hiệu lực ngày giao dịch (Phụ lục A).' : 'Khoản này không có trong biểu phí hợp đồng thanh toán: đối chiếu với thỏa thuận riêng (ví dụ hợp đồng quảng cáo) hoặc thông báo phạt của sàn.'}</p>
-    <div class="tw"><table><thead><tr><th>Ngày trừ</th><th>Đợt · dòng</th><th>Đơn</th><th class="r">Bị trừ</th>${anyC ? '<th class="r">Theo hợp đồng</th><th class="r">Chênh</th>' : ''}<th>Sao kê</th></tr></thead><tbody>
+  $('#fee-ev').innerHTML = `<div class="card flush fev"><div style="padding:16px 16px 0"><h3>${ic('file')} Bằng chứng: ${esc(PROVN[p] || p)} · ${esc(ftn(L[0]))} · ${esc(mlab(S.fee.month))}</h3>
+    <p class="small" style="margin-bottom:8px">${L.length} dòng ${g === 'bank' ? 'sao kê' : 'quyết toán'} · tổng ${vnd(tot)} khớp số trên thẻ${anyC ? '' : ' · không có trong biểu phí hợp đồng: đối chiếu thỏa thuận riêng hoặc thông báo phạt'}</p>
+    </div><div class="tw"><table><thead><tr><th>Ngày trừ</th><th>Đợt · dòng</th><th>Đơn</th><th class="r">Bị trừ</th>${anyC ? '<th class="r">Theo hợp đồng</th><th class="r">Chênh</th>' : ''}<th>Sao kê</th></tr></thead><tbody>
     ${L.slice(0, 300).map(l => { const d = l.contract == null ? null : l.amount - l.contract;
       return `<tr class="${d ? 'over' : ''}"><td>${esc(d2(l.date))}</td><td class="mono small">${esc([l.stl, l.id].filter(Boolean).join(' · '))}</td><td>${l.order ? `<button class="lnk" data-o="${esc(l.order)}">${esc(l.order)}</button>` : '<span class="small">không gắn đơn</span>'}</td><td class="r num">${vnd(l.amount)}</td>${anyC ? `<td class="r num">${l.contract == null ? '—' : vnd(l.contract)}</td><td class="r num">${d ? vnd(d) : d === 0 ? '0' : '—'}</td>` : ''}<td class="mono small">${esc(l.bank || 'chưa chi trả')}</td></tr>`; }).join('')}
     </tbody><tfoot><tr><td colspan="3"><b>Tổng</b></td><td class="r num"><b>${vnd(tot)}</b></td>${anyC ? `<td class="r num">${vnd(L.reduce((s, l) => s + (l.contract || 0), 0))}</td><td class="r num">${vnd(L.reduce((s, l) => s + (l.contract == null ? 0 : l.amount - l.contract), 0))}</td>` : ''}<td></td></tr></tfoot></table></div></div>`;
 }
 
-const PRESETS = [['Bản tin tiền hôm nay', ''], ['Khi nào tiền về?', 'Khi nào tiền về?'], ['Tôi đang thiếu bao nhiêu, đòi ai?', 'Tôi đang thiếu bao nhiêu, đòi ai?'], ['Có tiền của khách phải trả lại không?', 'Có tiền của khách phải trả lại không?'], ['Kênh nào nên đổi?', 'Kênh nào phí cao, nên đổi không?'], ['Phí có bị tăng không?', 'Phí MoMo có bị tăng không?'], ['Tháng trước mất bao nhiêu phí sàn?', 'Tháng trước tôi mất bao nhiêu cho phí sàn?'], ['Doanh thu thật để vay vốn?', 'Doanh thu thật để vay vốn là bao nhiêu?']];
+const PRESETS = [['Bản tin hôm nay', ''], ['Khi nào tiền về?', 'Khi nào tiền về?'], ['Tôi đang thiếu bao nhiêu, đòi ai?', 'Tôi đang thiếu bao nhiêu, đòi ai?'], ['Có tiền của khách phải trả lại không?', 'Có tiền của khách phải trả lại không?'], ['Kênh nào nên đổi?', 'Kênh nào phí cao, nên đổi không?'], ['Phí có bị tăng không?', 'Phí MoMo có bị tăng không?'], ['Tháng trước mất bao nhiêu phí sàn?', 'Tháng trước tôi mất bao nhiêu cho phí sàn?'], ['Doanh thu thật để vay vốn?', 'Doanh thu thật để vay vốn là bao nhiêu?']];
 function renderAsk() {
   $('#ask-presets').innerHTML = PRESETS.map(([l, q]) => `<button data-ask="${esc(q || ' ')}">${esc(l)}</button>`).join('');
   $('#ask-form').onsubmit = e => { e.preventDefault(); const q = $('#ask-q').value.trim(); if (q) askTrueNet(q); };
 }
 async function askTrueNet(q) {
-  const box = $('#ask-out'); q = q.trim(); box.innerHTML = '<p class="small">TrueNet đang đọc bảng sự thật của cửa hàng…</p>';
+  openAsk(); const box = $('#ask-out'); q = q.trim(); box.innerHTML = '<p class="small">Đang đọc số liệu của cửa hàng…</p>';
   try {
     const r = await post(`/api/merchants/${S.m.merchant_id}/ask`, {question: q}), s = r.shown;
     const txt = esc(s.answer).replace(/\bORD-\d{5}\b/g, o => `<button class="lnk" data-o="${o}">${o}</button>`);
     box.innerHTML = `<div class="out" id="ask-text">${q ? `<div class="small">Bạn hỏi: ${esc(q)}</div>` : ''}${txt}</div>
-      <div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div>
-      <p class="small" id="ask-status" data-status="${esc(r.status)}">${({claude: 'Bạn đang trao đổi với AI (Claude)', gemini: 'Bạn đang trao đổi với AI (Gemini)'})[r.provider] || 'Trả lời tất định từ engine: không dùng mô hình AI, không gửi dữ liệu ra ngoài'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'câu trả lời của AI BỊ CHẶN vì không qua kiểm chứng; đang hiện câu trả lời tất định' : 'AI không phản hồi; hiện câu trả lời tất định'}${r.guard_flags.length ? ' · ' + esc(r.guard_flags.join(', ')) : ''}</p>`;
+      <details class="chk"><summary>${r.checks.filter(k => k.ok).length}/${r.checks.length} kiểm tra đạt</summary><div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div></details>
+      <p class="status" id="ask-status" data-status="${esc(r.status)}">${({claude: 'Bạn đang trao đổi với AI (Claude)', gemini: 'Bạn đang trao đổi với AI (Gemini)'})[r.provider] || 'Trả lời tất định từ engine: không dùng mô hình AI, không gửi dữ liệu ra ngoài'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'câu trả lời của AI BỊ CHẶN vì không qua kiểm chứng; đang hiện câu trả lời tất định' : 'AI không phản hồi; hiện câu trả lời tất định'}${r.guard_flags.length ? ' · ' + esc(r.guard_flags.join(', ')) : ''}</p>`;
   } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 const FIL = [['act','Cần làm',c => c.tier <= 2], ['books','Chỉ sửa sổ',c => c.tier === 3], ['wait','Đang về',c => c.tier === 4], ['all','Tất cả ngoại lệ',c => c.tier <= 4]];
-function renderFilters() { $('#filters').innerHTML = (S.orderFilter ? `<button data-f="clear" aria-pressed="true" id="of-clear">${esc(S.orderFilter.label)} · ${S.orderFilter.ids.length} ✕</button>` : '') + FIL.map(([k, l, f]) => `<button data-f="${k}" aria-pressed="${!S.orderFilter && S.filter === k}">${l} · ${S.cases.filter(f).length}</button>`).join(''); }
+function renderFilters() { $('#filters').innerHTML = (S.orderFilter ? `<button data-f="clear" aria-pressed="true" id="of-clear">${esc(S.orderFilter.label)} · ${S.orderFilter.ids.length} ${ic('x')}</button>` : '') + FIL.map(([k, l, f]) => `<button data-f="${k}" aria-pressed="${!S.orderFilter && S.filter === k}">${l} · ${S.cases.filter(f).length}</button>`).join(''); }
 async function renderQueue() {
   const rows = S.orderFilter ? S.cases.filter(c => S.orderFilter.ids.includes(c.order_id)).sort((a, b) => a.tier - b.tier || Math.abs(b.exposure) - Math.abs(a.exposure)) : await api(`/api/merchants/${S.m.merchant_id}/cases?filter=${S.filter}`);
-  $('#queue tbody').innerHTML = rows.map(c => `<tr data-o="${esc(c.order_id)}"><td><span class="pill ${P(c)}">${P(c)}</span></td><td><b>${esc(c.order_id)}</b><div class="small">${esc(c.channel)} · ${esc(c.rail || '')}</div></td><td>${esc(NAME[c.code])}</td><td class="num ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}">${esc(vnd(c.exposure))}</td><td>${esc(TEAM[c.owner] || '—')}</td><td class="small">${esc(PST[c.proposal_status] || (c.tier === 4 ? 'Không cần làm gì' : '—'))}</td></tr>`).join('') || '<tr><td colspan="6">Không có khoản nào.</td></tr>';
+  $('#queue tbody').innerHTML = rows.map(c => `<tr data-o="${esc(c.order_id)}" class="${S.sel && S.sel.order_id === c.order_id ? 'on' : ''}"><td data-l="Ưu tiên"><span class="pill ${P(c)}">${P(c)}</span></td><td data-l="Đơn"><b>${esc(c.order_id)}</b><div class="small">${esc(c.channel)} · ${esc(RAILN[c.rail] || c.rail || '')}</div></td><td data-l="Nguyên nhân">${esc(NAME[c.code])}</td><td data-l="Lệch" class="r ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}">${esc(vnd(c.exposure))}</td><td data-l="Đội">${esc(TEAM[c.owner] || '—')}</td><td data-l="Trạng thái" class="small">${esc(PST[c.proposal_status] || (c.tier === 4 ? 'Không cần làm gì' : '—'))}</td></tr>`).join('') || '<tr><td colspan="6">Không có khoản nào.</td></tr>';
 }
 
 const HOL = ['2026-09-02'];
@@ -227,21 +272,21 @@ async function openCase(oid, scroll = true, target = '#case') {
     <div class="card"><div class="verdict ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}" id="verdict">${esc(verdict)}</div>
       <div class="chain">${H.map(h => `<div class="hop ${h.cl === 'ok' ? '' : h.cl}"><b>${esc(h.t)}</b><span class="st">${esc(h.s)}</span><div>${h.ids.map(esc).join(' · ') || '—'}</div></div>`).join('')}</div>
       ${math}${tl}</div>
-    <div class="card" style="margin-top:14px"><h3>Bằng chứng engine tìm thấy</h3><ul class="facts">${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}${c.assumptions.map(f => `<li class="small">Giả định: ${esc(f)}</li>`).join('')}${c.flags.map(f => `<li class="pos">${esc(f)}</li>`).join('')}</ul>
-      <details><summary>Xem bản ghi gốc (PII đã che)</summary><pre><code>${esc(JSON.stringify(p, null, 1))}</code></pre></details></div>
+    <div class="card" style="margin-top:16px"><h3>Bằng chứng</h3><ul class="facts">${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}${c.assumptions.map(f => `<li class="small">Giả định: ${esc(f)}</li>`).join('')}${c.flags.map(f => `<li class="pos">${esc(f)}</li>`).join('')}</ul>
+      <details><summary>Bản ghi gốc (đã che PII)</summary><pre><code>${esc(JSON.stringify(p, null, 1))}</code></pre></details></div>
   </div><div>
-    ${canAI ? `<div class="card ai"><h3>Agent giải thích, có kiểm chứng</h3>
-      <p class="small">Agent chỉ nhận gói bằng chứng của riêng đơn này (đã che tên khách). Bộ kiểm chứng bằng code soát mã nguyên nhân, mọi mã bản ghi, mọi con số, PII và tuyên bố "đã thực hiện" trước khi hiện ra.</p>
-      <div class="row"><button class="pri" id="ai-x">Giải thích đơn này</button><button id="ai-c" ${['wait','none'].includes(c.action_type) ? 'disabled' : ''}>Soạn hồ sơ đề xuất</button><button id="ai-inj">Thử tấn công prompt injection</button><button id="ai-2nd">Ý kiến thứ hai độc lập</button></div>
+    ${canAI ? `<div class="card ai"><h3>AI giải thích <span class="tip" tabindex="0" data-tip="AI chỉ nhận gói bằng chứng của riêng đơn này, đã che tên khách. Code soát mã nguyên nhân, mã bản ghi, con số, PII và tuyên bố đã thực hiện trước khi hiện ra."></span></h3>
+      <div class="row"><button class="pri" id="ai-x">Giải thích</button><button id="ai-c" ${['wait','none'].includes(c.action_type) ? 'disabled' : ''}>Soạn hồ sơ</button><button id="ai-2nd">Ý kiến thứ hai</button><button id="ai-inj" class="ghost">Thử chèn lệnh</button></div>
       <div id="ai-out" aria-live="polite"></div></div>` : ''}
-    <div class="card" style="margin-top:14px" id="action-card"><h3>Đề xuất hành động</h3>
+    <div class="card" style="margin-top:16px" id="action-card"><h3>Đề xuất hành động</h3>
       <p><span class="pill ${P(c)}">${P(c)}</span> ${esc(c.action)}</p>
       <p class="small">Đội nhận: ${esc(TEAM[c.owner] || 'không cần')} · ${esc(c.approval.rule)}</p>
       <div id="approve"></div>
-      <h3 style="margin-top:14px">Nhật ký kiểm toán</h3><div class="log" id="log">${renderLog(c)}</div></div>
+      <details style="margin-top:10px" ${c.audit.length ? "open" : ""}><summary>Nhật ký kiểm toán (${c.audit.length + 1})</summary><div class="log" id="log">${renderLog(c)}</div></details></div>
   </div>`;
   renderApprove(c, target);
   if (canAI) { $('#ai-x').onclick = () => runAI(c, 'explain'); $('#ai-c').onclick = () => runAI(c, 'draft'); $('#ai-inj').onclick = () => runAI(c, 'inject'); $('#ai-2nd').onclick = () => secondOpinion(c); }
+  if (target === '#case') $('#queue tbody').querySelectorAll('tr').forEach(r => r.classList.toggle('on', r.dataset.o === c.order_id));
   if (scroll) $(target === '#case' ? '#case-band' : target).scrollIntoView({behavior: 'smooth'});
 }
 function renderLog(c) {
@@ -264,7 +309,7 @@ function renderApprove(c, target) {
     <p class="small" id="pstatus">Trạng thái: <b>${esc(PST[p.status])}</b>${who.length ? '<br>' + who.map(esc).join('<br>') : ''}</p>
     ${p.draft ? `<details><summary>Hồ sơ nháp đính kèm</summary><div class="out">${esc(JSON.parse(p.draft).explanation)}</div></details>` : ''}
     ${btn}<p class="err" id="aperr" role="alert"></p>
-    <p class="small">Bạn đang đăng nhập là <b>${esc(S.u.name)}</b>. Mọi bước được ghi tên vào nhật ký; máy chủ chặn người lập tự duyệt.</p>`;
+    <p class="small">Đăng nhập: <b>${esc(S.u.name)}</b> · máy chủ chặn người lập tự duyệt</p>`;
   el.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
     const act = b.dataset.act, note = ($('#note') || {}).value || '';
     try {
@@ -281,8 +326,8 @@ async function runAI(c, mode) {
   try {
     const r = await post(`/api/cases/${c.order_id}/ai`, {mode}); const s = r.shown;
     box.innerHTML = `<div class="out" id="ai-text"><b>${esc(s.headline || '')}</b>\n${esc(s.explanation || '')}${s.next_step ? `\n\n→ ${esc(s.next_step)}` : ''}</div>
-      <div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div>
-      <p class="small" id="ai-status" data-status="${esc(r.status)}">Nguồn: ${({claude: 'Claude', gemini: 'Gemini'})[r.provider] || 'narrator tất định (chưa cấu hình API key)'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'BỊ CHẶN: câu trả lời của AI không qua kiểm chứng; đang hiện dữ kiện gốc của engine' : 'AI không phản hồi; hiện dữ kiện engine'}${r.guard_flags.length ? ` · Bộ lọc dữ liệu phát hiện nội dung giống chỉ dẫn tại ${esc(r.guard_flags.join(', '))} và coi là dữ liệu` : ''}</p>`;
+      <details class="chk"><summary>${r.checks.filter(k => k.ok).length}/${r.checks.length} kiểm tra đạt</summary><div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div></details>
+      <p class="status" id="ai-status" data-status="${esc(r.status)}">Nguồn: ${({claude: 'Claude', gemini: 'Gemini'})[r.provider] || 'narrator tất định (chưa cấu hình API key)'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'BỊ CHẶN: câu trả lời của AI không qua kiểm chứng; đang hiện dữ kiện gốc của engine' : 'AI không phản hồi; hiện dữ kiện engine'}${r.guard_flags.length ? ` · Bộ lọc dữ liệu phát hiện nội dung giống chỉ dẫn tại ${esc(r.guard_flags.join(', '))} và coi là dữ liệu` : ''}</p>`;
     const p = await api(`/api/cases/${c.order_id}`); $('#log').innerHTML = renderLog(p);
   } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -299,13 +344,19 @@ async function secondOpinion(c) {
 function renderRails() {
   const max = Math.max(3, ...S.m.channels_detail.map(c => Math.min(c.effective_fee_pct, 15)));
   const det = Object.fromEntries(S.m.channels_detail.map(c => [c.rail, c]));
-  $('#rails').innerHTML = S.m.channel_advice.map(a => { const c = det[a.rail], k = a.compare; return `<div class="rail" data-rail="${esc(a.rail)}"><div><h3>${esc(RAILN[a.rail] || a.rail)}</h3><div class="small">${c ? c.orders + ' đơn · ' + esc(c.main_channel) : 'chưa dùng'}</div></div>
-    <div>${c ? `<div class="small">Phí hiệu dụng <b class="num" style="color:var(--ink)">${c.effective_fee_pct}%</b>${c.fee_basis === 'contract' ? ' (theo hợp đồng)' : ''}</div><div class="bar"><i style="width:${Math.min(c.effective_fee_pct, 15) / max * 100}%"></i></div>
-    <div class="small">Tiền về sau ~${c.avg_settle_bd ?? '—'} ngày LV · ${c.exceptions} ngoại lệ · thiếu ${esc(vnd(c.open_short))}${c.match_rate != null ? ' · khớp ' + c.match_rate + '%' : ''}</div>` : ''}</div>
-    <div><div class="dec ${a.decision === 'keep' ? 'keep' : 'change'}">${a.top.startsWith(DEC[a.decision]) ? '' : DEC[a.decision] + ': '}${esc(a.top)}</div><div class="small">${esc(a.why)}</div>${(S.m.fee_changes || []).filter(f => f.rail === a.rail).map(f => `<div class="fchg ${f.verdict === 'contract_change' ? '' : 'bad'}"><b>Thuật toán phát hiện đổi biểu phí:</b> ${esc(f.note)}</div>`).join('')}
-    ${a.vpbank ? `<div class="vpb" style="margin-top:8px"><b>Phương án VPBank gần nhất: ${esc(a.vpbank)}</b><br>${esc(a.vpbank_rank)}
-      ${k ? `<table style="margin-top:6px;font-size:13px"><tr><th></th><th>Hiện tại</th><th>VPBank</th></tr><tr><td>Chi phí trên doanh số kỳ</td><td class="num">${vnd(k.cost_current)}</td><td class="num">${vnd(k.cost_vpbank)}</td></tr><tr><td>Tiền về (ngày LV)</td><td class="num">${esc(k.settle_current)}</td><td class="num">${esc(k.settle_vpbank)}</td></tr></table>
-      <div class="small">Phí: ${esc(k.rate_note)} · Quyết toán: ${esc(k.settle_note)} · Nguồn: ${k.sources.map((u, i) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">[${i + 1}]</a>`).join(' ')}</div>` : ''}</div>` : `<div class="small" style="margin-top:8px">${esc(a.vpbank_rank || '')}</div>`}</div></div>`; }).join('');
+  $('#rails').innerHTML = S.m.channel_advice.map(a => { const c = det[a.rail], k = a.compare, fc = (S.m.fee_changes || []).filter(f => f.rail === a.rail);
+    const top = (a.top.startsWith(DEC[a.decision]) ? a.top.slice(DEC[a.decision].length) : a.top).replace(/^[:;,\s]+/, '') || 'Chi tiết';
+    return `<div class="rail" data-rail="${esc(a.rail)}">
+    <div class="nm"><b>${esc(RAILN[a.rail] || a.rail)}</b><span class="small">${c ? c.orders + ' đơn · ' + esc(c.main_channel) : 'chưa dùng'}</span></div>
+    <div class="k fee">${c ? `<span class="small">Phí hiệu dụng</span> <b>${c.effective_fee_pct}%</b><div class="bar"><i style="width:${Math.min(c.effective_fee_pct, 15) / max * 100}%"></i></div>` : ''}</div>
+    <div class="k">${c ? `<span class="small">Tiền về</span><br><b>${c.avg_settle_bd ?? '—'}</b> <span class="small">ngày LV</span>` : ''}</div>
+    <div class="k">${c ? `<span class="small">Ngoại lệ</span><br><b>${c.exceptions}</b>${c.open_short ? ` <span class="small pos">${esc(vnd(c.open_short))}</span>` : ''}` : ''}</div>
+    <span class="dec ${a.decision === 'keep' ? 'keep' : 'change'}">${esc(DEC[a.decision])}${fc.length ? ' · ' + ic('alert') : ''}</span>
+    <details><summary>${esc(top)}</summary><p class="small">${esc(a.why || '')}</p>
+      ${fc.map(f => `<div class="callout ${f.verdict === 'contract_change' ? '' : 'bad'}">${ic('info')}<span>${esc(f.note)}</span></div>`).join('')}
+      ${a.vpbank ? `<div class="vpb"><b>VPBank: ${esc(a.vpbank)}</b> · ${esc(a.vpbank_rank)}
+      ${k ? `<table><tr><th></th><th class="r">Hiện tại</th><th class="r">VPBank</th></tr><tr><td>Chi phí kỳ</td><td class="r">${vnd(k.cost_current)}</td><td class="r">${vnd(k.cost_vpbank)}</td></tr><tr><td>Tiền về (ngày LV)</td><td class="r">${esc(k.settle_current)}</td><td class="r">${esc(k.settle_vpbank)}</td></tr></table>
+      <div class="small">${esc(k.rate_note)} · ${esc(k.settle_note)} · ${k.sources.map((u, i) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">nguồn ${i + 1}</a>`).join(' ')}</div>` : ''}</div>` : a.vpbank_rank ? `<p class="small">${esc(a.vpbank_rank)}</p>` : ''}</details></div>`; }).join('');
 }
 const KIND = {owner_capital:'tiền chủ nạp vào (góp vốn), ngân hàng phân loại riêng',interest:'lãi tiền gửi',account_fee:'phí tài khoản',chargeback:'ghi nợ tranh chấp',customer_transfer_unreferenced:'chuyển khoản chưa gắn đơn (đã khớp riêng)'};
 function passportHTML(ps) {
@@ -313,17 +364,17 @@ function passportHTML(ps) {
   return `<div class="small">Doanh thu bán hàng đã xác minh (${v.verified_orders} đơn)</div><div class="big num" id="verified">${vnd(v.verified_net)}</div>
     <div class="split num"><div><span>Tiền payout vào tài khoản</span><span>${vnd(c.sales_payouts)}</span></div>
     ${Object.entries(c.non_sales).map(([k, a]) => `<div><span>Loại: ${esc(KIND[k] || k)}</span><span>${vnd(a)}</span></div>`).join('')}
-    ${c.unlinked_adjustments ? `<div><span>Chi phí kỳ không gắn đơn (quảng cáo)</span><span>${vnd(c.unlinked_adjustments)}</span></div>` : ''}</div><p class="small">${esc(v.note)}</p>`;
+    ${c.unlinked_adjustments ? `<div><span>Chi phí kỳ không gắn đơn (quảng cáo)</span><span>${vnd(c.unlinked_adjustments)}</span></div>` : ''}</div><p class="small" style="margin-top:8px">${esc(v.note)}</p>`;
 }
 async function renderPass() {
   const mid = S.m.merchant_id, c = await api(`/api/merchants/${mid}/consent`), ok = !!c.id, owner = S.u.role === 'merchant_owner';
   const ps = await api(`/api/merchants/${mid}/passport`);
-  $('#pass').innerHTML = `<div class="card"><h3>Đồng ý của chủ cửa hàng</h3>
-    <p class="small">Doanh thu đã xác minh chỉ được dùng cho hồ sơ vay, ứng tiền hoặc thấu chi khi chủ cửa hàng đồng ý. Đồng ý được ghi vào nhật ký và có thể thu hồi bất kỳ lúc nào.</p>
+  $('#pass').innerHTML = `<div class="card"><h3>${ic('shield')} Đồng ý chia sẻ với VPBank</h3>
+    <p class="small" style="margin-bottom:12px">Dùng cho hồ sơ vay, ứng tiền, thấu chi · ghi nhật ký · thu hồi được bất kỳ lúc nào</p>
     ${ok ? `<p id="consent-state"><b>Đã đồng ý</b> bởi ${esc(c.granted_by)} lúc ${esc(c.granted_at.replace('T', ' ').slice(0, 16))}, mục đích: ${esc(c.purpose)}.</p>${owner ? '<button id="revoke">Thu hồi đồng ý</button>' : ''}`
       : owner ? `<div class="row"><select id="cw" aria-label="Mục đích"><option>Xét hạn mức vay theo dòng tiền</option><option>Ứng trước tiền sàn</option><option>Thấu chi hộ kinh doanh</option></select><button class="pri" id="give">Đồng ý chia sẻ với VPBank</button></div>`
       : '<p class="small" id="consent-state">Chưa có đồng ý. Chỉ chủ cửa hàng mới cấp được.</p>'}<p class="err" id="cerr"></p></div>
-    <div class="card"><div class="small" style="margin-bottom:6px">${ok ? 'VPBank đang xem được bản này' : 'Chỉ nội bộ cửa hàng thấy; VPBank chưa thấy'}</div>${passportHTML(ps)}</div>`;
+    <div class="card"><span class="badge ${ok ? '' : 'ko'}" style="margin-bottom:10px">${ok ? 'VPBank đang xem được' : 'VPBank chưa xem được'}</span>${passportHTML(ps)}</div>`;
   if ($('#give')) $('#give').onclick = async () => { try { await post(`/api/merchants/${mid}/consent`, {purpose: $('#cw').value}); toast('Đã ghi nhận đồng ý'); renderPass(); } catch (e) { $('#cerr').textContent = e.message; } };
   if ($('#revoke')) $('#revoke').onclick = async () => { await api(`/api/merchants/${mid}/consent`, {method: 'DELETE'}); toast('Đã thu hồi đồng ý'); renderPass(); };
 }
@@ -331,7 +382,7 @@ async function renderPass() {
 /* ---------- ngân hàng ---------- */
 async function openBank() {
   $('#bank').hidden = false; const pf = await api('/api/portfolio'), T = pf.totals;
-  $('#b-kpis').innerHTML = [['r', vnd(T.short), 'Các cửa hàng đang thiếu'], ['r', vnd(T.excess), 'Tiền của khách cửa hàng đang giữ'], ['k', vnd(T.in_transit_amount), `Đang về đúng hạn · ${T.in_transit} khoản`], ['k', `${T.exceptions} / ${T.orders}`, 'Ngoại lệ / tổng đơn']].map(([c, b, s]) => `<div class="kpi ${c}"><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  $('#b-kpis').innerHTML = [['red', 'Các cửa hàng đang thiếu', vnd(T.short)], ['amb', 'Tiền của khách đang giữ', vnd(T.excess)], ['blue', `Đang về đúng hạn · ${T.in_transit} khoản`, vnd(T.in_transit_amount)], ['', 'Ngoại lệ / tổng đơn', `${T.exceptions} / ${T.orders}`]].map(([c, s, b]) => `<div class="kpi ${c}"><span class="lab">${esc(s)}</span><b>${esc(b)}</b></div>`).join('');
   $('#pf tbody').innerHTML = pf.merchants.sort((a, b) => b.open_short + b.customer_money_held - a.open_short - a.customer_money_held).map(m => {
     const opp = [m.bank !== 'VPBank' ? 'Chưa nhận tiền về VPBank' : '', m.cod_overdue ? 'MerchantQR trả trước thay COD' : '', m.p0 ? 'Có khoản P0 (tiền khách/tranh chấp có hạn)' : '', m.aml ? 'Rà soát nguồn tiền nạp' : '', m.business_type === 'household' ? 'NEO Accept cho hộ kinh doanh' : ''].filter(Boolean).join(' · ');
     return `<tr data-m="${esc(m.merchant_id)}"><td><b>${esc(m.trade_name)}</b><div class="small">${esc(m.merchant_id)} · ${esc(m.industry)}</div></td><td>${m.business_type === 'household' ? 'Hộ KD' : 'Công ty'}</td><td>${esc(m.bank)}</td><td class="num">${m.exceptions}</td><td class="num pos">${esc(vnd(m.open_short))}</td><td class="num neg">${esc(vnd(m.customer_money_held))}</td><td class="num">${m.cod_overdue}</td><td>${m.aml ? 'Có' : '—'}</td><td>${m.consent ? 'Có' : '—'}</td><td class="small">${esc(opp)}</td></tr>`; }).join('');
@@ -358,6 +409,8 @@ async function openAdmin() {
 }
 
 document.addEventListener('click', async e => {
+  if (e.target.closest('[data-askopen],#ask-open')) { e.preventDefault(); openAsk(); return; }
+  if (e.target.closest('#ask-close,#ask-scrim')) { closeAsk(); return; }
   const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp],[data-ids],[data-ask],[data-fm],[data-fk]'); if (!t) return;
   if (t.dataset.fm) { S.fee = {month: t.dataset.fm, key: null}; renderFees(); return; }
   if (t.dataset.fk) { S.fee.key = S.fee.key === t.dataset.fk ? null : t.dataset.fk; renderFees(); if (S.fee.key) $('#fee-ev').scrollIntoView({behavior: 'smooth', block: 'nearest'}); return; }
@@ -370,7 +423,8 @@ document.addEventListener('click', async e => {
   else if (t.dataset.dp) openCase(t.dataset.dp, true, '#dp-case');
   else if (t.dataset.o) openCase(t.dataset.o);
 });
-document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.mrow[data-ids],.frow[data-fk]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ask-drawer').hidden) return closeAsk(); const t = e.target.closest && e.target.closest('.wf-row[data-ids],.frow[data-fk]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
+$('#ask-close').innerHTML = ic('x');
 $('#logout').onclick = () => { try { sessionStorage.removeItem('truenet_user'); } catch (e) {} S.u = null; S.m = null; clearPanels(); showLogin(); };
 $('#otherGo').onclick = () => login(`${$('#otherRole').value}-${$('#other').value}`);
 $('#rerun').onclick = async () => { $('#rerun').disabled = true; try { const r = await post('/api/runs'); toast(`Đã chạy lại: ${r.summary.orders} đơn trong ${r.summary.seconds}s`); openAdmin(); } catch (e) { toast(e.message); } $('#rerun').disabled = false; };

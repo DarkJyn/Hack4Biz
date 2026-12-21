@@ -335,4 +335,4 @@ def test_r3_change_point_detects_clean_step():
 def test_r3_ui_escapes_new_renderers():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / 'web' / 'app.js').read_text(encoding='utf-8')
-    assert 'esc(s.answer)' in js and 'esc(f.note)' in js and 'esc(o.order_id)' in js and 'esc(label)' in js
+    assert 'esc(s.answer)' in js and 'esc(f.note)' in js and 'esc(o.order_id)' in js and 'esc(p.label)' in js
