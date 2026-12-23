@@ -37,7 +37,7 @@ async function showLogin() {
   $('#other').innerHTML = ms.map(x => { const [id, n] = x.split('|'); return `<option value="${esc(id)}">${esc(id)} · ${esc(n)}</option>`; }).join('');
 }
 function clearPanels() {   // xóa sạch DOM của phiên trước: không để lại dữ liệu cửa hàng cũ, không trùng id phần tử
-  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#fees', '#fee-ev', '#fee-check', '#map-check', '#cal', '#ask-out', '#ask-presets', '#map-sum', '#side', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
+  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#fees', '#fee-ev', '#fee-check', '#map-check', '#mx', '#lg-f', '#lg tbody', '#lg-more', '#flow-check', '#cal', '#ask-out', '#ask-presets', '#map-sum', '#side', '#queue tbody', '#kpis', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
   ['#h-title', '#h-sub', '#c-title', '#c-sub'].forEach(s => { const e = $(s); if (e) e.textContent = ''; });
 }
 async function login(id) {
@@ -55,7 +55,7 @@ async function login(id) {
 }
 
 /* ---------- điều hướng ---------- */
-const NAV = [['ov', 'Tổng quan', 'home'], ['map-band', 'Dòng tiền', 'flow'], ['cal-band', 'Lịch tiền về', 'cal'], ['queue-band', 'Việc cần làm', 'list'],
+const NAV = [['ov', 'Tổng quan', 'home'], ['map-band', 'Dòng tiền', 'flow'], ['flow-band', 'Sổ dòng tiền', 'file'], ['cal-band', 'Lịch tiền về', 'cal'], ['queue-band', 'Việc cần làm', 'list'],
   ['fee-band', 'Phí đã trả', 'receipt'], ['rails-band', 'Kênh thu tiền', 'card'], ['pass-band', 'Hộ chiếu doanh thu', 'shield']];
 let spy = null;
 function renderNav() {
@@ -76,7 +76,7 @@ async function openMerchant(mid, focus) {
   const [m, all] = await Promise.all([api(`/api/merchants/${mid}/summary`), api(`/api/merchants/${mid}/cases?filter=everything`)]);
   S.m = m; S.cases = all;
   $('#asof').textContent = '02/12/2026';
-  S.orderFilter = null; $('#store').textContent = `${m.trade_name} · ${mid}`; renderNav(); renderHero(); renderMap(); renderFees(); renderAsk(); renderCal(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
+  S.orderFilter = null; $('#store').textContent = `${m.trade_name} · ${mid}`; renderNav(); renderHero(); renderMap(); S.lg = {rail: null, st: null, q: '', n: 12}; $('#lg-q').value = ''; renderFlows(); renderFees(); renderAsk(); renderCal(); renderFilters(); await renderQueue(); renderRails(); await renderPass();
   const first = focus || (all.filter(c => c.tier < 4)[0] || all[0]).order_id;
   await openCase(first, !!focus);
 }
@@ -134,16 +134,60 @@ function renderMap() {
   const cap = M.non_sales.owner_capital || 0;
   $('#map-sum').innerHTML = `Khách trả <b>${vnd(M.paid)}</b> → đáng nhận <b>${vnd(M.entitled)}</b> → đã về <b>${vnd(M.received)}</b>. Đang về <b style="color:var(--blue)">${vnd(B.in_transit.amount)}</b>, cần đòi <b style="color:var(--red)">${vnd(B.short.amount + M.book_only.amount)}</b>` +
     (B.customer_money.amount ? `, phải hoàn khách <b style="color:var(--amb)">${vnd(M.customer_refund_due)}</b>` : '') + '.' + (cap ? ` Sao kê ${vnd(M.bank_total)} gồm ${vnd(cap)} tiền chủ nạp vào, không phải doanh thu.` : '');
-  const fc = (S.m.fee_changes || []).map(f => `<div class="callout ${f.verdict === 'contract_change' ? '' : 'bad'}">${ic(f.verdict === 'contract_change' ? 'info' : 'alert')}<span><b>Phát hiện đổi biểu phí</b> · ${esc(f.note)}</span></div>`).join('');
+  const fc = (S.m.fee_changes || []).map(f => `<div class="callout ${f.verdict === 'contract_change' ? '' : 'bad'}">${ic(f.verdict === 'contract_change' ? 'info' : 'alert')}<span><b>Phát hiện đổi biểu phí</b> · ${esc(vdate(f.note))}</span></div>`).join('');
   $('#map').innerHTML = `<div class="card"><h3>Từ đơn hàng</h3>${left}${out}</div><div class="card"><h3>Đến sao kê ngân hàng</h3>${right}</div>${fc ? `<div class="mfull">${fc}</div>` : ''}`;
   const ok = M.check.ok;
   $('#map-check').className = 'badge ' + (ok ? '' : 'ko'); $('#map-check').innerHTML = ok ? `${ic('check')}Cân 0đ cả hai đầu` : `${ic('alert')}Chưa cân: ${vnd(M.check.orders)} / ${vnd(M.check.bank)}`;
 }
 const KINDS = {owner_capital: 'Chủ nạp vào (góp vốn)', interest: 'Lãi tiền gửi', account_fee: 'Phí tài khoản', chargeback: 'Ghi nợ tranh chấp', customer_transfer_unreferenced: 'Chuyển khoản đã khớp riêng'};
+/* ---------- Sổ dòng tiền: mọi kênh, mọi giao dịch ---------- */
+const FST = {received: ['Đã về đủ', 'ok2'], in_transit: ['Đang về, trong hạn', 'P4'], short: ['Cần đòi', 'P1'], book_only: ['Sổ báo thu, không có tiền', 'P1'], customer_money: ['Tiền của khách', 'P2'], refunded: ['Đã hoàn khách, sửa sổ', 'P3'], no_payment: ['Chưa phát sinh thu', 'P3'], other: ['Ngoài bán hàng', 'P3']};
+const MXC = [['n', 'Đơn'], ['paid', 'Khách trả'], ['fee', 'Phí ròng'], ['entitled', 'Đáng nhận'], ['in_transit', 'Đang về'], ['claim', 'Cần đòi'], ['customer_money', 'Tiền của khách'], ['refunded', 'Đã hoàn khách'], ['received', 'Đã về']];
+const railOf = r => r ? RAILN[r] || r : 'Không có giao dịch thu';
+function flowRows() {
+  const M = S.m.money_map;
+  return [...M.flows, ...M.bank_other.map(b => ({date: b.date, order_id: b.line, rail: '_bank', state: 'other', paid: null, fee: null, entitled: null, received: b.amount, open: 0, kind: b.kind}))].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
+const lgLabel = f => f.rail === '_bank' ? KINDS[f.kind] || f.kind : railOf(f.rail);
+function lgMatch(f, g) {
+  if (g.rail && (f.rail || 'NONE') !== g.rail) return false;
+  if (g.st === 'claim' ? !['short', 'book_only'].includes(f.state) : g.st === 'has' ? !f.received || f.rail === '_bank' : g.st && f.state !== g.st) return false;
+  const nd = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  return !g.q || nd([f.order_id, lgLabel(f), FST[f.state][0], d2(f.date)].join(' ')).includes(nd(g.q));
+}
+function renderFlows() {
+  const M = S.m.money_map; if (!M || !M.by_rail) { $('#flow-band').hidden = true; return; } $('#flow-band').hidden = false;
+  const R = M.by_rail.map(r => ({...r, claim: r.short + r.book_only})), C = MXC.filter(([k]) => ['n', 'paid', 'fee', 'entitled', 'received'].includes(k) || R.some(r => r[k]));
+  const T = Object.fromEntries(MXC.map(([k]) => [k, R.reduce((s, r) => s + r[k], 0)]));
+  const FK = {in_transit: 'in_transit', claim: 'claim', customer_money: 'customer_money', refunded: 'refunded', received: 'has'}, CL = {in_transit: 'cb', claim: 'pos', customer_money: 'neg'};
+  const cell = (r, k, rail) => k === 'n' ? `<td class="r">${r.n}</td>` : !r[k] ? '<td class="r z">–</td>' : `<td class="r ${CL[k] || ''}"><button class="cellb" data-lg="${esc(rail || '')}|${FK[k] || ''}">${esc(vnd(r[k]))}</button></td>`;
+  const oth = M.bank_other.reduce((s, b) => s + b.amount, 0);
+  $('#mx').innerHTML = `<thead><tr><th>Kênh</th>${C.map(([, l]) => `<th class="r">${l}</th>`).join('')}</tr></thead><tbody>${R.map(r => `<tr><td><button class="cellb nm" data-lg="${esc(r.rail || 'NONE')}|">${esc(railOf(r.rail))}</button></td>${C.map(([k]) => cell(r, k, r.rail || 'NONE')).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr><td>Tổng bán hàng</td>${C.map(([k]) => cell(T, k, '')).join('')}</tr>${M.bank_other.length ? `<tr class="oth"><td colspan="${C.length}"><button class="cellb nm" data-lg="_bank|other">Ngoài bán hàng</button> <span class="small">góp vốn, lãi, phí tài khoản: không tính là doanh thu</span></td><td class="r"><button class="cellb" data-lg="_bank|other">${esc(vnd(oth))}</button></td></tr>` : ''}</tfoot>`;
+  const ok = T.paid === M.paid && T.entitled === M.entitled && T.received === M.received;
+  $('#flow-check').className = 'badge ' + (ok ? '' : 'ko'); $('#flow-check').innerHTML = ok ? `${ic('check')}${T.n} đơn · khớp tổng Dòng tiền` : `${ic('alert')}Chưa khớp tổng`;
+  renderLedger();
+}
+function renderLedger() {
+  const g = S.lg, all = flowRows(), base = all.filter(f => lgMatch(f, {...g, st: null})), rows = all.filter(f => lgMatch(f, g));
+  const tabs = [[null, 'Tất cả'], ['received', 'Đã về đủ'], ['in_transit', 'Đang về'], ['claim', 'Cần đòi'], ['customer_money', 'Tiền của khách'], ['other', 'Ngoài bán hàng']];
+  $('#lg-f').innerHTML = (g.rail ? `<button data-lg="|${esc(g.st || '')}" aria-pressed="true">${esc(g.rail === '_bank' ? 'Ngoài bán hàng' : railOf(g.rail === 'NONE' ? null : g.rail))} ${ic('x')}</button>` : '') +
+    tabs.map(([k, l]) => [k, l, base.filter(f => lgMatch(f, {st: k})).length]).filter(([k, , n]) => n || !k || k === g.st).map(([k, l, n]) => `<button data-lg="${esc(g.rail || '')}|${k || ''}" aria-pressed="${g.st === k}">${l} · ${n}</button>`).join('');
+  $('#lg tbody').innerHTML = rows.slice(0, g.n).map(f => { const [l, c] = FST[f.state], bank = f.rail === '_bank';
+    return `<tr ${bank ? '' : `data-o="${esc(f.order_id)}"`}><td data-l="Ngày">${esc(d2(f.date))}</td><td data-l="Mã"><b>${esc(f.order_id)}</b></td><td data-l="Kênh">${esc(lgLabel(f))}</td><td data-l="Khách trả" class="r">${vnd(f.paid)}</td><td data-l="Phí" class="r">${vnd(f.fee)}</td><td data-l="Đáng nhận" class="r">${vnd(f.entitled)}</td><td data-l="Đã về" class="r">${vnd(f.received)}</td><td data-l="Ở đâu"><span class="pill ${c}">${esc(l)}</span>${f.state === 'in_transit' && f.due ? ` <span class="small">hạn ${esc(d2(f.due))}</span>` : ''}${['short', 'book_only', 'customer_money'].includes(f.state) ? ` <b class="num ${f.state === 'customer_money' ? 'neg' : 'pos'}">${esc(vnd(Math.abs(f.open)))}</b>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8">Không có giao dịch nào khớp bộ lọc.</td></tr>';
+  $('#lg-more').innerHTML = `<span class="small">${Math.min(g.n, rows.length)}/${rows.length} dòng · đã về <b>${vnd(rows.reduce((s, f) => s + f.received, 0))}</b></span>${rows.length > g.n ? '<button id="lg-all">Xem hết</button>' : ''}`;
+  if ($('#lg-all')) $('#lg-all').onclick = () => { S.lg.n = 1e6; renderLedger(); };
+}
+function ledgerCSV() {
+  const q = v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const rows = flowRows().filter(f => lgMatch(f, S.lg)).map(f => [f.date, f.order_id, lgLabel(f), f.paid, f.fee, f.entitled, f.received, FST[f.state][0], Math.abs(f.open || 0), f.due]);
+  const url = URL.createObjectURL(new Blob(['\ufeff' + [['Ngày', 'Mã', 'Kênh', 'Khách trả', 'Phí', 'Đáng nhận', 'Đã về', 'Trạng thái', 'Còn lệch', 'Hạn về'], ...rows].map(r => r.map(q).join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'}));
+  const a = document.createElement('a'); a.href = url; a.download = `so-dong-tien-${S.m.merchant_id}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 /* ---------- Lịch tiền về ---------- */
 function renderCal() {
   const C = S.m.cash_calendar; if (!C) return;
-  const up = C.upcoming.map(d => `<div class="day"><div class="d"><b>${esc(WD[new Date(d.due + 'T00:00:00Z').getUTCDay()])} ${esc(d2(d.due))}</b><span>${d.count} khoản</span></div>
+  const up = C.upcoming.map(d => `<div class="day"><div class="d"><b>${esc(WD[new Date(d.due + 'T00:00:00Z').getUTCDay()])} ${esc(d2(d.due))}</b><span>${d.n} khoản</span></div>
     <div class="amt">${vnd(d.amount)}</div>${d.due <= C.as_of ? '<span class="grace">đang trong ân hạn</span>' : ''}
     <div class="src">${Object.entries(d.sources).map(([k, a]) => `<span>${esc(RAILN[k] || k)} ${vnd(a)}</span>`).join('')}</div>
     <div class="small">${d.orders.map(o => `<button class="lnk" data-o="${esc(o)}">${esc(o)}</button>`).join(' ')}</div>
@@ -207,6 +251,12 @@ function renderAsk() {
   $('#ask-presets').innerHTML = PRESETS.map(([l, q]) => `<button data-ask="${esc(q || ' ')}">${esc(l)}</button>`).join('');
   $('#ask-form').onsubmit = e => { e.preventDefault(); const q = $('#ask-q').value.trim(); if (q) askTrueNet(q); };
 }
+function receiptHTML(c) {
+  if (!c) return '';
+  if (!c.sent_outside) return `<div class="rcp" id="ask-receipt">${ic('shield')}<div><b>Phiếu minh bạch AI</b><br>Không có dữ liệu nào rời hệ thống.</div></div>`;
+  return `<div class="rcp" id="ask-receipt">${ic('shield')}<div><b>Phiếu minh bạch AI</b> · đã gửi tới ${esc({claude: 'Claude', gemini: 'Gemini'}[c.provider] || c.provider)}<br>Chỉ số tổng hợp và mã đơn. Đã bỏ tên, mã cửa hàng; không có tên, SĐT, địa chỉ người mua.
+    <details><summary>Xem đúng dữ liệu đã gửi · dấu vân tay ${esc(c.sha256)}</summary><pre><code>${esc(JSON.stringify({question: c.question, facts: c.payload}, null, 1))}</code></pre></details></div></div>`;
+}
 async function askTrueNet(q) {
   openAsk(); const box = $('#ask-out'); q = q.trim(); box.innerHTML = '<p class="small">Đang đọc số liệu của cửa hàng…</p>';
   try {
@@ -214,7 +264,7 @@ async function askTrueNet(q) {
     const txt = esc(s.answer).replace(/\bORD-\d{5}\b/g, o => `<button class="lnk" data-o="${o}">${o}</button>`);
     box.innerHTML = `<div class="out" id="ask-text">${q ? `<div class="small">Bạn hỏi: ${esc(q)}</div>` : ''}${txt}</div>
       <details class="chk"><summary>${r.checks.filter(k => k.ok).length}/${r.checks.length} kiểm tra đạt</summary><div class="checks">${r.checks.map(k => `<div class="${k.ok ? 'ok' : 'ko'}">${esc(k.text)}</div>`).join('')}</div></details>
-      <p class="status" id="ask-status" data-status="${esc(r.status)}">${({claude: 'Bạn đang trao đổi với AI (Claude)', gemini: 'Bạn đang trao đổi với AI (Gemini)'})[r.provider] || 'Trả lời tất định từ engine: không dùng mô hình AI, không gửi dữ liệu ra ngoài'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'câu trả lời của AI BỊ CHẶN vì không qua kiểm chứng; đang hiện câu trả lời tất định' : 'AI không phản hồi; hiện câu trả lời tất định'}${r.guard_flags.length ? ' · ' + esc(r.guard_flags.join(', ')) : ''}</p>`;
+      <p class="status" id="ask-status" data-status="${esc(r.status)}">${({claude: 'Bạn đang trao đổi với AI (Claude)', gemini: 'Bạn đang trao đổi với AI (Gemini)'})[r.provider] || 'Trả lời tất định từ engine: không dùng mô hình AI, không gửi dữ liệu ra ngoài'} · ${r.status === 'verified' ? 'đã qua kiểm chứng' : r.status === 'blocked' ? 'câu trả lời của AI BỊ CHẶN vì không qua kiểm chứng; đang hiện câu trả lời tất định' : 'AI không phản hồi; hiện câu trả lời tất định'}${r.guard_flags.length ? ' · ' + esc(r.guard_flags.join(', ')) : ''}</p>${receiptHTML(r.receipt)}`;
   } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 const FIL = [['act','Cần làm',c => c.tier <= 2], ['books','Chỉ sửa sổ',c => c.tier === 3], ['wait','Đang về',c => c.tier === 4], ['all','Tất cả ngoại lệ',c => c.tier <= 4]];
@@ -235,10 +285,13 @@ function baseDay(c, k) {
   const off = !isBD(day), late = hr >= cut;
   return {base: late || off ? nextBD(day) : day, why: `${c.rail === 'COD' ? 'đặt' : 'thu'} ${WD[new Date(day + 'T00:00:00Z').getUTCDay()]} ${d2(day)} ${ts.slice(11, 16)}` + (off ? ' · ngày nghỉ' : '') + (late ? ` · sau ${cut}h` : '')};
 }
+const STN = {success: 'đã thu', collected_by_carrier: 'hãng đã thu hộ', pending: 'đang chờ', held: 'bị giữ', partial: 'thu một phần', failed: 'thất bại', expired: 'hết hạn', cancelled: 'đã hủy', delivered: 'đã giao', completed: 'hoàn tất', returned: 'trả hàng', shipping: 'đang giao', in_transit: 'đang giao', processing: 'đang xử lý', refunded: 'đã hoàn'};
+const stn = s => STN[s] || s;
+const vdate = s => String(s).replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, '$3/$2/$1').replace(/\d{1,3}(,\d{3})+(?!\d)/g, x => x.replace(/,/g, '.'));
 function hops(c) {
   const p = c.pack, ok = p.payments.filter(x => x.status === 'success' || x.status === 'collected_by_carrier'), wait = c.code === 'IN_TRANSIT';
   const st = (cl, t, ids, s) => ({cl, t, ids, s});
-  const pay = ok.length > 1 ? st('bad', 'Thu tiền', ok.map(x => x.payment_id), `${ok.length} lần thành công`) : ok.length ? st('ok', 'Thu tiền', ok.map(x => x.payment_id), `${ok[0].status} ${vnd(ok[0].amount_vnd)}`) : st(p.payments.length ? 'bad' : 'wait', 'Thu tiền', p.payments.map(x => x.payment_id), p.payments.length ? p.payments.map(x => x.status).join(', ') : 'không có giao dịch');
+  const pay = ok.length > 1 ? st('bad', 'Thu tiền', ok.map(x => x.payment_id), `${ok.length} lần thành công`) : ok.length ? st('ok', 'Thu tiền', ok.map(x => x.payment_id), `${stn(ok[0].status)} ${vnd(ok[0].amount_vnd)}`) : st(p.payments.length ? 'bad' : 'wait', 'Thu tiền', p.payments.map(x => x.payment_id), p.payments.length ? p.payments.map(x => stn(x.status)).join(', ') : 'không có giao dịch');
   const sl = p.settlement_lines, sum = sl.reduce((s, x) => s + x.amount_vnd, 0);
   const settle = sl.length ? st(['FEE_OVERCHARGE','SHIPPING_OMITTED','PAYOUT_NETTING','DUPLICATE_CAPTURE'].includes(c.code) ? 'bad' : 'ok', 'Quyết toán', [...new Set(sl.map(x => x.settlement_id))], `${sl.length} dòng, net ${vnd(sum)}`)
     : c.rail === 'CASH' ? st('ok', 'Quyết toán', [], 'tiền mặt, không có payout')
@@ -246,16 +299,16 @@ function hops(c) {
     : st(wait ? 'wait' : c.exc && c.exposure ? 'bad' : 'wait', 'Quyết toán', [], wait ? `chờ đến ${d2(c.internal)}` : 'chưa có');
   const bl = p.bank_lines; const bank = bl.length ? st(bl.some(x => x.amount_vnd < 0) ? 'bad' : c.code === 'TRANSFER_UNMATCHED' ? 'warn' : 'ok', 'Sao kê', bl.map(x => x.statement_line_id), bl.map(x => vnd(x.amount_vnd)).join(' · ')) : st(c.rail === 'CASH' ? 'ok' : wait ? 'wait' : 'bad', 'Sao kê', [], c.rail === 'CASH' ? 'kiểm quỹ' : 'chưa có báo có');
   const b = p.books, bookBad = c.tier === 3 || ['ORDER_MAPPING_ERROR','FALSE_PAYMENT_SUCCESS'].includes(c.code);
-  return [st(c.code === 'CANCEL_NOT_REFUNDED' ? 'bad' : 'ok', 'Đơn hàng', [p.order.order_id], `${p.order.fulfillment} · ${vnd(p.order.customer_payable)}`), pay, settle, bank, st(bookBad ? 'warn' : 'ok', 'Sổ sách', [b.journal], `doanh thu ${vnd(b.revenue_511)} · treo ${vnd(b.open_ar + b.liability_3387)}`)];
+  return [st(c.code === 'CANCEL_NOT_REFUNDED' ? 'bad' : 'ok', 'Đơn hàng', [p.order.order_id], `${stn(p.order.fulfillment)} · ${vnd(p.order.customer_payable)}`), pay, settle, bank, st(bookBad ? 'warn' : 'ok', 'Sổ sách', [b.journal], `doanh thu ${vnd(b.revenue_511)} · treo ${vnd(b.open_ar + b.liability_3387)}`)];
 }
 async function openCase(oid, scroll = true, target = '#case') {
   let c; try { c = await api(`/api/cases/${oid}`); } catch (e) { toast(e.message); return; }
   S.sel = c; const p = c.pack, od = p.order, k = p.contract[0];
-  if (target === '#case') { $('#c-title').textContent = `${c.order_id} · ${NAME[c.code]}`; $('#c-sub').textContent = `${S.m ? S.m.trade_name : c.merchant_id} · kênh ${c.channel} · ${c.rail || 'không có thu tiền'} · đặt ${c.order_time.slice(0, 16).replace('T', ' ')}`; }
+  if (target === '#case') { $('#c-title').textContent = `${c.order_id} · ${NAME[c.code]}`; $('#c-sub').textContent = `${S.m ? S.m.trade_name : c.merchant_id} · kênh ${c.channel} · ${c.rail || 'không có thu tiền'} · đặt ${vdate(c.order_time.slice(0, 10))} ${c.order_time.slice(11, 16)}`; }
   const late = c.code !== 'IN_TRANSIT' && c.ageing > 0;
   const verdict = c.code === 'IN_TRANSIT' ? `Còn trong hạn: không đòi, không báo mất. Kiểm tra lại sau ${d2(c.grace)}.` : c.exposure > 0 ? `Cửa hàng đang thiếu ${vnd(c.exposure)}` : c.exposure < 0 ? `Cửa hàng đang giữ ${vnd(-c.exposure)} không thuộc về mình` : c.exc ? 'Tiền đủ, chỉ sổ sách sai: số lệch bằng 0' : 'Khớp: không cần làm gì';
   const math = c.net_ref != null ? `<div class="math num">
-    <div><span>Giá bán (seller basis)</span><span>${vnd(od.seller_basis)}</span></div>
+    <div><span>Giá bán</span><span>${vnd(od.seller_basis)}</span></div>
     ${od.discount_platform ? `<div><span>+ Trợ giá sàn</span><span>${vnd(od.discount_platform)}</span></div>` : ''}
     ${od.shipping_customer ? `<div><span>+ Ship khách trả</span><span>${vnd(od.shipping_customer)}</span></div>` : ''}
     <div><span>− Phí xử lý${k ? ` (${k.percent_bps + k.payment_fee_bps} bps${k.fixed_fee_vnd ? ' + ' + vnd(k.fixed_fee_vnd) : ''})` : ''}</span><span>${vnd(-c.fee)}</span></div>
@@ -272,7 +325,7 @@ async function openCase(oid, scroll = true, target = '#case') {
     <div class="card"><div class="verdict ${c.exposure > 0 ? 'pos' : c.exposure < 0 ? 'neg' : ''}" id="verdict">${esc(verdict)}</div>
       <div class="chain">${H.map(h => `<div class="hop ${h.cl === 'ok' ? '' : h.cl}"><b>${esc(h.t)}</b><span class="st">${esc(h.s)}</span><div>${h.ids.map(esc).join(' · ') || '—'}</div></div>`).join('')}</div>
       ${math}${tl}</div>
-    <div class="card" style="margin-top:16px"><h3>Bằng chứng</h3><ul class="facts">${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}${c.assumptions.map(f => `<li class="small">Giả định: ${esc(f)}</li>`).join('')}${c.flags.map(f => `<li class="pos">${esc(f)}</li>`).join('')}</ul>
+    <div class="card" style="margin-top:16px"><h3>Bằng chứng</h3><ul class="facts">${c.facts.map(f => `<li>${esc(vdate(f).replace("trạng thái 'pending'", 'hãng chưa nộp'))}</li>`).join('')}${c.assumptions.map(f => `<li class="small">Giả định: ${esc(f)}</li>`).join('')}${c.flags.map(f => `<li class="pos">${esc(f)}</li>`).join('')}</ul>
       <details><summary>Bản ghi gốc (đã che PII)</summary><pre><code>${esc(JSON.stringify(p, null, 1))}</code></pre></details></div>
   </div><div>
     ${canAI ? `<div class="card ai"><h3>AI giải thích <span class="tip" tabindex="0" data-tip="AI chỉ nhận gói bằng chứng của riêng đơn này, đã che tên khách. Code soát mã nguyên nhân, mã bản ghi, con số, PII và tuyên bố đã thực hiện trước khi hiện ra."></span></h3>
@@ -411,7 +464,8 @@ async function openAdmin() {
 document.addEventListener('click', async e => {
   if (e.target.closest('[data-askopen],#ask-open')) { e.preventDefault(); openAsk(); return; }
   if (e.target.closest('#ask-close,#ask-scrim')) { closeAsk(); return; }
-  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp],[data-ids],[data-ask],[data-fm],[data-fk]'); if (!t) return;
+  const t = e.target.closest('[data-login],[data-o],[data-f],[data-demo],[data-m],[data-dp],[data-ids],[data-ask],[data-fm],[data-fk],[data-lg]'); if (!t) return;
+  if (t.dataset.lg != null) { const [r, s] = t.dataset.lg.split('|'); S.lg = {...S.lg, rail: r || null, st: s || null, n: 12}; renderLedger(); if (t.closest('#mx')) $('#lg-card').scrollIntoView({behavior: 'smooth', block: 'nearest'}); return; }
   if (t.dataset.fm) { S.fee = {month: t.dataset.fm, key: null}; renderFees(); return; }
   if (t.dataset.fk) { S.fee.key = S.fee.key === t.dataset.fk ? null : t.dataset.fk; renderFees(); if (S.fee.key) $('#fee-ev').scrollIntoView({behavior: 'smooth', block: 'nearest'}); return; }
   if (t.dataset.login) login(t.dataset.login);
@@ -425,6 +479,8 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ask-drawer').hidden) return closeAsk(); const t = e.target.closest && e.target.closest('.wf-row[data-ids],.frow[data-fk]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
 $('#ask-close').innerHTML = ic('x');
+$('#lg-q').oninput = e => { S.lg.q = e.target.value.trim(); S.lg.n = 12; renderLedger(); };
+$('#lg-csv').onclick = ledgerCSV;
 $('#logout').onclick = () => { try { sessionStorage.removeItem('truenet_user'); } catch (e) {} S.u = null; S.m = null; clearPanels(); showLogin(); };
 $('#otherGo').onclick = () => login(`${$('#otherRole').value}-${$('#other').value}`);
 $('#rerun').onclick = async () => { $('#rerun').disabled = true; try { const r = await post('/api/runs'); toast(`Đã chạy lại: ${r.summary.orders} đơn trong ${r.summary.seconds}s`); openAdmin(); } catch (e) { toast(e.message); } $('#rerun').disabled = false; };

@@ -89,6 +89,7 @@ def summary(mid: str, u=Depends(user)):
         if consent:      # RM: chỉ số tổng và số khoản, không có mã đơn, mã nguyên nhân hay đội nhận (giống /api/cases: RM không xem chi tiết đơn)
             out['channels_detail'] = m['channels_detail']
             mm = json.loads(json.dumps(m['money_map']))
+            mm.pop('flows', None); mm.pop('bank_other', None)      # RM không xem từng giao dịch
             for b in list(mm['buckets'].values()) + [mm['book_only']] + list(mm.get('short_by', {}).values()): b.pop('orders', None)
             out['money_map'] = mm
             out['cash_calendar'] = dict(as_of=m['cash_calendar']['as_of'], upcoming=[{k: v for k, v in d.items() if k != 'orders'} for d in m['cash_calendar']['upcoming']],
@@ -168,7 +169,7 @@ def ask(mid: str, body: AskReq = Body(default=AskReq()), u=Depends(user)):
     blocked = res.pop('blocked_output', None)
     db.x("INSERT INTO ai_calls(ts,actor,order_id,mode,provider,status,checks,output,merchant_id) VALUES(?,?,?,?,?,?,?,?,?)",
          (db.now(), u['id'], None, 'ask', res['provider'], res['status'], json.dumps(res['checks'], ensure_ascii=False),
-          json.dumps({'question': askmod.mask_pii(askmod._nf(body.question[:500])), 'output': blocked or res['shown']}, ensure_ascii=False), mid))
+          json.dumps({'question': askmod.mask_pii(askmod._nf(body.question[:500])), 'output': blocked or res['shown'], 'sent_sha256': res['receipt']['sha256']}, ensure_ascii=False), mid))
     db.audit(f"{u['name']} [{u['id']}]", u['role'], 'ai_ask', mid, detail=f"{res['provider']}: {res['status']} ({res['intent']})" + (f"; cờ: {', '.join(res['guard_flags'])}" if res['guard_flags'] else ''))
     return res
 

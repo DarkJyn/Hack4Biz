@@ -62,3 +62,14 @@ def test_isolation_in_ui(page):
     login(page, 'owner-MCH-018'); page.wait_for_selector('#case .card')
     st = page.evaluate("fetch('/api/cases/ORD-00373',{headers:{'X-User-Id':'owner-MCH-018'}}).then(r=>r.status)")
     assert st == 403
+
+def test_flow_ledger_cell_opens_exact_transactions_and_receipt(page):
+    login(page, 'owner-MCH-018'); page.wait_for_selector('#mx tbody tr')
+    assert 'khớp tổng' in page.inner_text('#flow-check') and 'undefined' not in page.inner_text('#merchant')
+    page.click('#mx tbody tr:has-text("COD") td.pos button')
+    ids = page.locator('#lg tbody tr b:not(.num)').all_inner_texts(); assert sorted(ids) == ['ORD-00047', 'ORD-00710']
+    page.click('[data-lg="|claim"]'); page.fill('#lg-q', 'zalopay'); assert page.locator('#lg tbody tr').count() == 1
+    page.click('#ask-open'); page.fill('#ask-q', 'Khi nào tiền về?'); page.click('#ask-form button[type=submit]')
+    page.wait_for_selector('#ask-receipt'); assert 'Không có dữ liệu nào rời hệ thống' in page.inner_text('#ask-receipt')
+    page.set_viewport_size({'width': 390, 'height': 844}); assert page.evaluate('document.documentElement.scrollWidth') <= 390
+    assert not page.errs

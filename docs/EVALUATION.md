@@ -9,18 +9,25 @@ Quy trình: nhóm phát triển xây MVP, sau đó **4 agent độc lập** (kh�
 | 3 | QA tấn công, vòng 1 | Tấn công từng endpoint, gửi yêu cầu đồng thời, quét PII trên khoảng 2.600 response, thử XSS và injection | **15 phát hiện**: 1 critical (RM dựng lại doanh thu khi chưa có đồng ý), 4 high (race condition khi đồng ý, nộp claim, từ chối rồi duyệt, lập đề xuất), các lỗ hổng verifier, các lỗi quyền nhỏ | **Đã sửa cả 15**; 31 test tấn công đều đạt | `evaluation/3_qa_tan_cong_vong1.md` |
 | 4 | QA tấn công, vòng 2 | Kiểm lại 15 phát hiện, khoảng 14.400 yêu cầu đồng thời, fuzz verifier, dò giao diện | Phần lớn đã sửa; **9 phát hiện mới**: RM suy ra doanh số từ chữ trong khuyến nghị, thứ tự nhật ký khi đồng thời, đầu ra AI sai định dạng gây lỗi 500, 21 lỗ hổng verifier, giao diện còn sót DOM, thống kê AI lẫn giữa các cửa hàng, disputes đọc được đồng ý… | **Đã sửa cả 9**; 37 test vòng 2 đều đạt; stress 3 lần, 0 vi phạm | `evaluation/4_qa_tan_cong_vong2.md` |
 
-## Trạng thái cuối (`scripts/e2e.sh`)
-```
-== 1/4 Unit + API ............................ 27 passed
-== 2/4 E2E trình duyệt ....................... 5 passed
-== 3/4 Kiểm thử tấn công (QA vòng 1) ......... 31 passed
-== 3b/4 QA vòng 2 ............................ 37 passed
-== 4/4 2400 đơn · 367 ngoại lệ · 219 đang về · thiếu 62.569.719đ · giữ thừa 17.436.254đ · 22 mã
-KẾT QUẢ: TẤT CẢ ĐẠT
-```
-Ngoài ra, `tests/stress_workflow.py` cho **VIOLATIONS 0** ở cả 3 seed.
+## Trạng thái cuối (23/12/2026)
+| Nhóm | Kết quả |
+|---|---|
+| Engine, API, nhà cung cấp AI | 40 đạt |
+| Dòng tiền, Sổ dòng tiền, phí, Hỏi TrueNet, kiểm ngày | 43 đạt |
+| Giao diện (Playwright) | 6 đạt |
+| Tấn công vòng 1, vòng 2, vòng 3 | 31 + 37 + 101 đạt |
+| **Tổng** | **258 đạt** |
+| Dồn tải phê duyệt (`tests/stress_workflow.py 1`) | 0 vi phạm |
+
+**Tự đánh giá bằng AI thật (23/12/2026)** tìm ra và đã sửa:
+- AI chép ngày ví dụ trong prompt vào lịch tiền về. Thêm phép kiểm thứ 8: ngày phải có trong bảng.
+- Số không có dấu phân cách lọt qua phép kiểm tiền. Đã bắt.
+- AI nói từ kỹ thuật với chủ quán. Đã đổi dữ liệu gửi đi và prompt.
+- Số phải hoàn cho khách lấy theo số sau phí. Đã đổi sang số khách thật sự trả.
+
+Kết quả đo và phần AI còn sai: docs/PROMPTS.md mục 11.
 
 ## Rủi ro còn lại (nói thẳng)
 - **Verifier là bộ luật heuristic.** Nó chặn được các mẫu đã biết (21 ca fuzz), nhưng không chứng minh được rằng mọi câu trả lời sai của LLM đều bị chặn. Vì vậy mặc định hệ thống dùng narrator tất định; LLM là tùy chọn. Khi bật LLM, bất kỳ câu trả lời nào trượt qua cũng chỉ là *lời giải thích*: tiền, mã nguyên nhân và hành động vẫn do engine và con người quyết định.
 - **Đăng nhập là persona giả lập** (header `X-User-Id`), đúng phạm vi đề cho phép giả lập tích hợp. Muốn lên production cần SSO thật.
-- **Tài liệu nộp còn thiếu**: pptx ≤ 10 slide kèm ROI, BRD (.docx), sơ đồ As-Is/To-Be và sequence, wireframe có chú thích, video. Đây là việc của đội, không thuộc phạm vi code.
+- **AI tự phân loại nguyên nhân còn sai** (4/14 đơn khi đo). Vì vậy ý kiến thứ hai chỉ để tham khảo, không bao giờ ghi đè engine.

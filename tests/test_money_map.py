@@ -169,8 +169,78 @@ def test_fee_month_flags_overcharge_mch010(client):
     assert r['status'] == 'verified' and 'vượt 15.000đ' in r['shown']['answer']
 
 def test_rm_never_gets_fee_ledger(client):
-    client.post('/api/merchants/MCH-018/consent', json={'purpose': 'Thẩm định vay vốn'}, headers=H('owner-MCH-018'))
+    assert client.post('/api/merchants/MCH-018/consent', json={'purpose': 'Xét hạn mức vay theo dòng tiền'}, headers=H('owner-MCH-018')).status_code == 200
     try:
         s = client.get('/api/merchants/MCH-018/summary', headers=H('rm-01')).json()
         assert 'fee_ledger' not in s
     finally: client.delete('/api/merchants/MCH-018/consent', headers=H('owner-MCH-018'))
+
+
+# ---------- Sổ dòng tiền theo kênh và phiếu minh bạch AI ----------
+def test_money_flows_tie_to_money_map_and_statement_for_every_merchant(client):
+    from app import service
+    seen = []
+    for i in range(1, 41):
+        m = service.merchant(f'MCH-{i:03d}'); M = m['money_map']; F, R = M['flows'], M['by_rail']
+        seen += [f['order_id'] for f in F]
+        for k in ('paid', 'entitled', 'received'): assert sum(f[k] for f in F) == M[k] == sum(r[k] for r in R)
+        assert sum(r['fee'] for r in R) == M['deductions']
+        for k in ('in_transit', 'short', 'refunded', 'customer_money'): assert sum(r[k] for r in R) == M['buckets'][k]['amount']
+        assert sum(r['book_only'] for r in R) == M['book_only']['amount']
+        for r in R:      # từng kênh cũng cân: đáng nhận - đang về - thiếu - đã hoàn + tiền khách = đã về
+            assert r['entitled'] - r['in_transit'] - r['short'] - r['refunded'] + r['customer_money'] == r['received']
+        assert sum(b['amount'] for b in M['bank_other']) == sum(M['non_sales'].values())
+        assert sum(b['amount'] for b in M['bank_other']) + M['sales_in_bank'] == M['bank_total']
+    assert len(seen) == len(set(seen)) == 2400
+
+
+def test_rm_with_consent_never_sees_individual_flows(client):
+    assert client.post('/api/merchants/MCH-018/consent', json={'purpose': 'Xét hạn mức vay theo dòng tiền'}, headers=H('owner-MCH-018')).status_code == 200
+    try:
+        r = client.get('/api/merchants/MCH-018/summary', headers=H('rm-01')); assert r.status_code == 200
+        assert 'flows' not in r.json()['money_map'] and 'bank_other' not in r.json()['money_map'] and 'ORD-' not in r.text
+    finally: client.delete('/api/merchants/MCH-018/consent', headers=H('owner-MCH-018'))
+
+
+def test_ai_receipt_is_exactly_what_was_sent_and_has_no_store_identity(client):
+    import json
+    from app import ask, service
+    m = client.get('/api/merchants/MCH-018/summary', headers=H('owner-MCH-018')).json(); cs = service.cases_of('MCH-018')
+    F = ask.facts(m, cs, {}, {}); sent = []
+    def llm(p): sent.append(p); return dict(answer='Không có việc gì thêm.', amounts_vnd=[], order_ids=[], abstain=False)
+    r = ask.run(F, 'Gọi tôi số 0912345678, khi nào tiền về?', 'MCH-018', {c['order_id'] for c in cs}, llm=llm, other_names=[])
+    rc = r['receipt']; assert rc['sent_outside'] and len(rc['sha256']) == 16
+    assert json.dumps(rc['payload'], ensure_ascii=False) in sent[0] and rc['question'] in sent[0]
+    for leak in ('MCH-018', m['trade_name'], '0912345678'): assert leak not in sent[0]
+    off = ask.run(F, 'Khi nào tiền về?', 'MCH-018', {c['order_id'] for c in cs}, other_names=[])
+    assert off['receipt'] == dict(sent_outside=False, provider='narrator', payload=None, sha256=None)
+
+
+# ---------- ngày sai phải bị chặn (lỗi thật bắt được khi đo Gemini 23/12: AI chép ngày ví dụ trong prompt) ----------
+def test_ask_verifier_blocks_wrong_dates(client):
+    from app import ask, service
+    m = client.get('/api/merchants/MCH-018/summary', headers=H('owner-MCH-018')).json(); cs = service.cases_of('MCH-018'); ids = {c['order_id'] for c in cs}
+    F = ask.facts(m, cs, {}, {})
+    def ok(t): r, ch = ask.verify_ask(F, dict(answer=t, amounts_vnd=[], order_ids=[], abstain=False), 'MCH-018', ids, []); return next(c['ok'] for c in ch if c['id'] == 'dates')
+    assert not ok('Ngày 14/09: 600.225đ (gồm ORD-02259, ORD-02290), kiểm tra lại sau 15/09.')
+    assert not ok('Tiền COD về ngày 25/12.') and not ok('Tiền về 2026-12-25') and not ok('Tiền về ngày 25 tháng 12')
+    assert not ok('ORD-02186 về ngày 01/12.')                       # ngày có thật nhưng của đơn khác
+    assert ok('ORD-02186 hạn 02/12, kiểm tra lại sau 03/12/2026.') and ok('Tháng 11/2026 không có phí sàn.')
+
+
+def test_case_verifier_blocks_wrong_dates_and_narrator_always_passes(client):
+    from app import agent, service
+    c = service.case('ORD-00047'); good = agent.narrate(c)
+    assert '14/09/2026' in good['explanation'] and '436.000đ' in good['explanation']
+    ok, ch = agent.verify(c, agent.evidence_pack(c), {**good, 'next_step': 'Đòi hãng trước ngày 25/12/2026.'}); assert not ok and [k['id'] for k in ch if not k['ok']] == ['dates']
+    for i in range(1, 41):
+        for c in service.cases_of(f'MCH-{i:03d}'):
+            for mode in ('explain', 'draft'):
+                ok, ch = agent.verify(c, agent.evidence_pack(c), agent.narrate(c, mode)); assert ok, (c['order_id'], [k for k in ch if not k['ok']])
+
+
+def test_refund_amount_told_by_ai_is_what_customer_paid(client):
+    from app import ask, service
+    m = client.get('/api/merchants/MCH-011/summary', headers=H('owner-MCH-011')).json(); F = ask.facts(m, service.cases_of('MCH-011'), {}, {})
+    t = {x['order']: x for x in ask.llm_view(F)['todo']}
+    assert t['ORD-00373']['must_refund_customer'] == '931.000đ' and F['total_customer_money_to_return'] == 1_854_000 and 'exposure' not in t['ORD-00373']

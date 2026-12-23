@@ -4,6 +4,9 @@ from app import agent, service, config
 
 GOOD = {'root_cause': 'COD_NOT_REMITTED', 'headline': 'Thiếu 418.460đ', 'explanation': 'Hãng đã thu 436.000đ (PAY-000045, SHP-000003).', 'evidence_ids': ['PAY-000045']}
 
+@pytest.fixture(autouse=True)
+def _seeded(client): """Chạy riêng file này vẫn có dữ liệu pipeline."""
+
 def _cfg(monkeypatch, **env):
     for k in ('ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'TRUENET_LLM_PROVIDER', 'TRUENET_LLM'):
         monkeypatch.delenv(k, raising=False)
@@ -78,3 +81,21 @@ def test_call_gemini_builds_request(monkeypatch):
     cfg = sent['config']
     assert sent['client'] == {'api_key': 'test-key'} and sent['model'] == agent.GEMINI_MODEL and sent['contents'] == 'xin chào'
     assert cfg.system_instruction == agent.SYSTEM_PROMPT and cfg.temperature == 0 and cfg.response_mime_type == 'application/json'
+
+
+def test_transient_error_retried_once_but_quota_is_not(monkeypatch):
+    monkeypatch.setattr(agent.time, 'sleep', lambda s: None); n = {'k': 0}
+    def fail(msg, ok_at):
+        n['k'] = 0
+        def f(prompt, system=None):
+            n['k'] += 1
+            if n['k'] < ok_at: raise RuntimeError(msg)
+            return {'ok': True}
+        return f
+    monkeypatch.setitem(agent.CALLERS, 'gemini', fail('503 UNAVAILABLE', 2)); assert agent.call_llm('x', providers=['gemini']) == ('gemini', {'ok': True}) and n['k'] == 2
+    monkeypatch.setitem(agent.CALLERS, 'gemini', fail('503 UNAVAILABLE', 9))
+    with pytest.raises(RuntimeError): agent.call_llm('x', providers=['gemini'])
+    assert n['k'] == 2
+    monkeypatch.setitem(agent.CALLERS, 'gemini', fail('429 RESOURCE_EXHAUSTED', 9))
+    with pytest.raises(RuntimeError): agent.call_llm('x', providers=['gemini'])
+    assert n['k'] == 1

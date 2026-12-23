@@ -480,12 +480,41 @@ class Engine:
         non_sales = {k: int(v) for k, v in ns.items() if k not in ('customer_transfer_unreferenced', 'chargeback')}
         bank_side = sales_in + sum(non_sales.values())
         for b in B.values(): b['orders'] = sorted(b['orders'])
+        flows, by_rail = self.money_flows(g)
+        bank_other = [dict(line=r.statement_line_id, date=str(r.booking_date)[:10], amount=int(r.amount_vnd), kind=self.bs_kind[r.statement_line_id])
+                      for r in bs[bs.statement_line_id.map(lambda i: self.bs_kind.get(i) in non_sales)].sort_values('booking_date').itertuples()]
         return dict(
+            flows=flows, by_rail=by_rail, bank_other=bank_other,
             paid=paid, deductions=paid - entitled, entitled=entitled, buckets=B, received=received, cash=cash, via_bank=via_bank,
             unlinked_adjustments=adj, transfers_unapplied=transfer, sales_in_bank=sales_in, non_sales=non_sales, bank_total=bank_total,
             bank_lines=int(len(bs)), book_only=book_only, short_by=short_by, customer_refund_due=refund_due,
             check=dict(orders=received - orders_side, bank=bank_total - bank_side,
                        ok=received == orders_side and bank_total == bank_side))
+
+    def money_flows(self, g):
+        """Sổ dòng tiền: mỗi đơn đúng một dòng (khách trả, phí, đáng nhận, đã về, trạng thái, số còn lệch) và bảng cộng theo kênh.
+        Cùng quy tắc với money_map nên tổng các dòng phải bằng money_map; có test cho cả 40 cửa hàng."""
+        flows, rails = [], {}
+        for r in g.itertuples():
+            act = int(r.actual_received or 0)
+            if r.root_cause == 'CASH_DRAWER_SHORT': act -= int(r.exposure)
+            if pd.isna(r.net_reference):         # không có giao dịch thu thành công
+                state = 'book_only' if r.exposure > 0 else 'no_payment'
+                f = dict(paid=0, fee=0, entitled=0, received=act, open=int(r.exposure) if r.exposure > 0 else 0)
+            else:
+                cancelled = r.root_cause == 'CANCEL_NOT_REFUNDED'
+                net = 0 if cancelled else int(r.net_reference); paid = 0 if cancelled else int(r.customer_payable); d = net - act
+                state = ('in_transit' if r.root_cause == 'IN_TRANSIT' else 'customer_money' if r.root_cause in self.CUSTOMER_MONEY else
+                         'refunded' if r.root_cause == 'REFUND_NOT_SYNCED' else 'short' if d > 0 and r.exposure > 0 else 'received')
+                f = dict(paid=paid, fee=paid - net, entitled=net, received=act, open=d)
+            f = dict(order_id=r.order_id, date=str(r.order_time)[:10], rail=r.rail if isinstance(r.rail, str) else None, state=state, due=r.internal_date if isinstance(r.internal_date, str) else None, **f)
+            flows.append(f)
+            if state == 'no_payment': continue
+            t = rails.setdefault(f['rail'] or 'NONE', dict(rail=f['rail'], n=0, paid=0, fee=0, entitled=0, in_transit=0, short=0, book_only=0, refunded=0, customer_money=0, received=0))
+            t['n'] += 1
+            for k in ('paid', 'fee', 'entitled', 'received'): t[k] += f[k]
+            if state != 'received': t[state] += abs(f['open'])
+        return sorted(flows, key=lambda f: (f['date'], f['order_id']), reverse=True), sorted(rails.values(), key=lambda t: -t['paid'])
 
     def cash_calendar(self, g):
         """Lịch tiền về: khoản trong hạn theo ngày hạn payout (và mốc kiểm tra lại = hết ân hạn); khoản đã trễ theo đội nhận việc."""

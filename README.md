@@ -24,71 +24,40 @@ Các công cụ đang có trên thị trường mới giải từng lát cắt:
 | Tính năng | Người dùng thấy gì | Vì sao tin được |
 |---|---|---|
 | **Mỗi đồng có địa chỉ (Money Map)** | Hai cột trên một màn hình.<br>• **Từ đơn hàng:** khách đã trả → trừ phí đúng hợp đồng → đáng nhận → đang về (không làm gì) / cần đòi / tiền của khách → đã về.<br>• **Đến tài khoản:** đã về → tiền mặt ở két → qua ngân hàng → khoản ngoài doanh thu (góp vốn, lãi, phí) → tổng sao kê.<br>Bấm một dòng để xem đúng các đơn tạo nên con số. | Mọi số là tổng của kết quả engine. Hai phép kiểm tổng bằng code ra **0đ ở cả 40/40 cửa hàng** (`test_money_map_ties_to_zero_for_every_merchant`) |
+| **Sổ dòng tiền** | Mọi kênh trong một bảng: khách trả, phí, đáng nhận, đang về, cần đòi, đã về. Bấm một ô là ra đúng các giao dịch; lọc, tìm, tải CSV | Tổng mỗi cột bằng Money Map ở 40/40 cửa hàng, đủ 2.400 đơn (có test) |
 | **Phí đã trả** | Chọn tháng để xem tổng phí, chia theo nhóm: phí sàn, phí cổng thanh toán và ví, phí thu hộ COD, phí tài khoản ngân hàng, khấu trừ trên payout.<br>Mỗi nhóm có:<br>• tỷ lệ % trên doanh số đã quyết toán;<br>• trạng thái "đúng hợp đồng / vượt hợp đồng";<br>• cột xu hướng theo tháng.<br>Bấm một dòng (ví dụ "TikTok Shop · hoa hồng") để ra bảng bằng chứng: ngày trừ, mã đợt và mã dòng quyết toán, mã đơn, số bị trừ, số theo hợp đồng, chênh lệch, dòng sao kê. Hỏi TrueNet trả lời được câu "Tháng trước tôi mất bao nhiêu cho phí sàn?" | Tổng sổ phí bằng đúng tổng dòng phí trong `settlement_lines.csv` của từng cửa hàng; mỗi dòng xuất hiện đúng 1 lần (`test_fee_ledger_ties_to_raw_settlement_lines_and_bank`).<br>Đã so hơn 1.500 dòng với hợp đồng. Dòng lệch **chỉ** rơi vào đơn engine đã gắn FEE_OVERCHARGE hoặc DUPLICATE_CAPTURE.<br>Ví dụ MCH-011, T11/2026: phí sàn 2.414.470đ trên 11.768.000đ doanh số qua sàn, trong đó 1.000.000đ là cấn trừ quảng cáo không gắn đơn |
 | **Lịch tiền về** | Ngày nào về bao nhiêu, từ kênh nào; chưa tới mốc kiểm tra lại thì không đòi. Khoản trễ ở cột bên cạnh, kèm đội xử lý | Ngày theo Phụ lục A, khớp 2.400/2.400 đơn trong đánh giá độc lập |
-| **Hỏi TrueNet** | Hỏi bằng tiếng Việt: "Khi nào tiền về?", "Tôi đang thiếu bao nhiêu, đòi ai?", "Kênh nào nên đổi?", hoặc bấm "Bản tin tiền hôm nay" | AI chỉ đọc bảng sự thật của **đúng cửa hàng đó** (không có dữ liệu người mua). `verify_ask()` kiểm 7 điều: số tiền, mã đơn, cửa hàng khác, gọi tiền đang về là mất, PII, tuyên bố đã thực thi, câu trả lời rỗng. Sai thì chặn. Không có key thì dùng câu trả lời tất định |
+| **Hỏi TrueNet** | Hỏi bằng tiếng Việt: "Khi nào tiền về?", "Tôi đang thiếu bao nhiêu, đòi ai?", "Kênh nào nên đổi?", hoặc bấm "Bản tin tiền hôm nay" | AI chỉ đọc bảng sự thật của **đúng cửa hàng đó** (không có dữ liệu người mua). `verify_ask()` kiểm 8 điều: số tiền, ngày, mã đơn, cửa hàng khác, gọi tiền đang về là mất, PII, tuyên bố đã thực thi, câu trả lời rỗng. Sai thì chặn. Không có key thì dùng câu trả lời tất định |
+| **Phiếu minh bạch AI** | Mỗi câu trả lời cho xem đúng khối dữ liệu đã gửi tới AI, kèm dấu vân tay SHA-256 | Tên và mã cửa hàng bị bỏ trước khi gửi; không có dữ liệu người mua; dấu vân tay lưu trong nhật ký AI |
 | **Phát hiện đổi biểu phí** | "Phí MoMo đổi từ 110 lên 150 bps từ 28/10; khớp hợp đồng CTR-0203 hiệu lực 15/10: sổ nội bộ phải dùng biểu mới" | Thuật toán điểm gãy (L1 có chặn trên, bền với một khoản phí vượt lẻ) chạy trên phí thực trừ, **không đọc biểu phí hợp đồng** khi dò. Kết quả 24/24 phát hiện khớp hợp đồng, 0 báo động giả |
 
 Khi làm Money Map, phép kiểm tổng đã lộ ra một lỗi thật của engine: dòng điều chỉnh "phí quảng cáo không gắn đơn" có `provider_txn_id` rỗng nên bị gán vào ORD-01985. Lỗi đã được sửa và có test `test_adjustment_lines_not_attached_to_order_with_missing_txn_id`. Phân bổ 22 mã không đổi.
 
-## 0. Dùng thử nhanh (cho thành viên team)
-
-**Bước 1: lấy code về và chạy.** Chỉ cần Python 3.10 trở lên; dữ liệu đã có sẵn trong repo.
-
-```bash
-git clone https://github.com/DarkJyn/Hack4Biz.git
-cd Hack4Biz
-```
-
-- Windows (PowerShell): `.\run.ps1`
-  - Nếu báo lỗi "running scripts is disabled", chạy `powershell -ExecutionPolicy Bypass -File .\run.ps1`.
-- macOS/Linux: `chmod +x run.sh && ./run.sh`
-
-Script tự tạo môi trường ảo `.venv`, cài thư viện rồi bật server. Lần đầu mất vài phút để cài, và khoảng 20 giây để chạy pipeline. Khi thấy dòng `Uvicorn running on ...` thì mở trình duyệt vào http://localhost:8000.
-
-**Bước 2 (tùy chọn): bật AI thật.** Không có key thì AI dùng narrator tất định, app vẫn chạy đủ. Muốn thử Claude hoặc Gemini, đặt key **trước khi** chạy script:
-
-```powershell
-# Windows PowerShell
-$env:GEMINI_API_KEY = "key-của-bạn"       # hoặc $env:ANTHROPIC_API_KEY
-.\run.ps1
-```
-```bash
-# macOS/Linux
-GEMINI_API_KEY=key-của-bạn ./run.sh       # hoặc ANTHROPIC_API_KEY=...
-```
-
-Kiểm tra AI đang dùng: mở http://localhost:8000/api/health và xem trường `llm`. Đừng commit key vào repo.
-
-**Bước 3: bấm thử theo kịch bản demo.**
-1. Màn hình đăng nhập (giả lập): chọn **chủ cửa hàng MCH-018 (Organic Góc Bếp)**.
-   - Ngay dưới phần đầu trang là **Mỗi đồng có địa chỉ**: kiểm tra huy hiệu "Cân khớp: chênh 0đ", rồi bấm dòng "Còn thiếu, cần đòi" để hàng đợi lọc đúng 6 đơn.
-   - Ở **Hỏi TrueNet**: bấm "Bản tin tiền hôm nay" hoặc gõ "Đơn ORD-02186 có bị mất tiền không?".
-   - Ở **Lịch tiền về**: ORD-02186 nằm ở ngày 02/12, "chưa về sau 03/12 mới hỏi".
-2. Ở đầu trang, bấm các nút **Bốn tình huống trình diễn**. MCH-018 có 3 tình huống: ORD-00047 (tiền có rủi ro), ORD-02186 (không mất, không đòi), doanh thu thật ≠ tiền vào tài khoản. Tình huống thứ 4, ORD-00373 (tiền của khách), nằm ở **MCH-011**. Số liệu đúng của từng tình huống ở mục 4.1 bên dưới.
-3. Mở một đơn, bấm nút AI để xem giải thích. Dòng "Nguồn:" cho biết bên trả lời là Claude, Gemini hay narrator, và câu trả lời có qua kiểm chứng không.
-4. Thử luồng duyệt: đăng nhập **Vận hành** lập đề xuất, rồi **Đổi người dùng** sang **Kế toán trưởng** / **Chủ cửa hàng** để duyệt. Tự duyệt đề xuất của chính mình sẽ bị chặn.
-5. Thử phân quyền: đăng nhập **RM VPBank** (`rm-01`). RM không xem được hộ chiếu doanh thu cho đến khi chủ cửa hàng bấm đồng ý.
-6. Muốn xem cửa hàng khác (ví dụ MCH-011): dùng ô "Đăng nhập cửa hàng khác" ở cuối màn hình đăng nhập.
-
-API thử trực tiếp ở http://localhost:8000/docs (gửi header `X-User-Id`, ví dụ `owner-MCH-018`).
-
-**Làm lại từ đầu:** tắt server (Ctrl+C), xóa `data/truenet.db`, chạy lại script.
-
 ## 1. Cài đặt và chạy
 
-Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet sau khi cài thư viện.
+Cần Python 3.10 trở lên. Dữ liệu đã có sẵn trong repo; không cần API key.
+
+```bash
+git clone https://github.com/DarkJyn/Hack4Biz.git && cd Hack4Biz
+```
 
 | Hệ điều hành | Lệnh |
 |---|---|
-| Windows | `.\run.ps1` (tự tạo venv, cài thư viện; dataset đã có sẵn trong `data/dataset`) |
-| macOS/Linux | `./run.sh` |
-| Thủ công | `pip install -r requirements.txt` (dataset đã có sẵn trong `data/dataset`), rồi `uvicorn app.main:app --port 8000` |
+| Windows | `powershell -ExecutionPolicy Bypass -File .\run.ps1` |
+| macOS/Linux | `chmod +x run.sh && ./run.sh` |
 | Docker | `docker build -t truenet .` rồi `docker run -p 8000:8000 truenet` |
+| Thủ công | `pip install -r requirements.txt` rồi `uvicorn app.main:app --port 8000` |
 
-- Mở http://localhost:8000. Lần chạy đầu mất khoảng 20 giây để chạy pipeline trên 2.400 đơn; kết quả lưu ở `data/truenet.db`.
-- Swagger: http://localhost:8000/docs.
-- **AI thật (tùy chọn)**: đặt `ANTHROPIC_API_KEY` (Claude) và/hoặc `GEMINI_API_KEY` (Gemini, nhận cả `GOOGLE_API_KEY`). Có cả hai key thì nhà cung cấp chính lỗi sẽ tự chuyển sang nhà cung cấp còn lại. Nếu không có key nào, hệ thống dùng *narrator tất định*. Mọi cách đều đi qua cùng một bộ kiểm chứng.
+Mở http://127.0.0.1:8000 (Swagger ở `/docs`). Lần đầu mất khoảng 20 giây để chạy pipeline trên 2.400 đơn. Làm lại từ đầu: tắt server, xóa `data/truenet.db`.
+
+**Xem trong 3 phút**
+1. Chọn **chủ cửa hàng MCH-018**. Ở **Sổ dòng tiền**, bấm ô "COD × Cần đòi": ra đúng 2 đơn.
+2. Bấm **Tình huống demo** ORD-00047 và ORD-02186. ORD-00373 nằm ở **MCH-011**.
+3. Đổi sang **Vận hành** để lập đề xuất, rồi **Kế toán trưởng / Chủ cửa hàng** để duyệt.
+4. Vào **RM VPBank** (`rm-01`): hộ chiếu doanh thu bị khóa cho tới khi chủ cửa hàng đồng ý.
+5. Mở **Hỏi TrueNet**, hỏi "Khi nào tiền về?" và xem **Phiếu minh bạch AI**.
+
+**AI thật (tùy chọn):** đặt `GEMINI_API_KEY` hoặc `ANTHROPIC_API_KEY` trước khi chạy. Có cả hai thì bên chính lỗi sẽ chuyển sang bên kia. Không có key thì dùng câu trả lời tất định. Mọi cách đều qua cùng bộ kiểm chứng.
 - Biến môi trường:
   - `TRUENET_DATASET`: đường dẫn dataset;
   - `TRUENET_DB`: file SQLite;
@@ -101,8 +70,8 @@ Yêu cầu: Python 3.10 trở lên. Không cần API key, không cần Internet 
 ```
 app/engine/core.py   lõi tất định: lịch làm việc, hợp đồng theo ngày hiệu lực, forecast, thác khớp, 22 mã, số lệch, ưu tiên, kênh
 app/service.py       chạy pipeline, che PII, đóng gói bằng chứng, lưu SQLite, sinh đề xuất 'suggested'
-app/agent.py         LLM/narrator + guard_input + verify() 7 kiểm tra (prompt trích nguyên văn ở docs/PROMPTS.md)
-app/ask.py           Hỏi TrueNet: bảng sự thật của một cửa hàng + verify_ask() 7 kiểm tra + router tất định
+app/agent.py         LLM/narrator + guard_input + verify() 8 kiểm tra (prompt trích nguyên văn ở docs/PROMPTS.md)
+app/ask.py           Hỏi TrueNet: bảng sự thật của một cửa hàng + verify_ask() 8 kiểm tra + router tất định
 app/workflow.py      state machine đề xuất, maker-checker, hộp thư đối tác giả lập
 app/security.py      persona giả lập, vai trò, cô lập tenant phía server
 app/main.py          FastAPI (docs/API.md, docs/openapi.json)
@@ -151,12 +120,12 @@ python -m pytest tests/e2e -q
 ```
 **Chạy toàn bộ luồng tự động bằng một lệnh**: `./scripts/e2e.sh` (Windows: `.\scripts\e2e.ps1`). Script dựng 3 server với DB mới rồi chạy lần lượt: unit/API → e2e trình duyệt → test tấn công vòng 1 → QA vòng 2 → tổng kết pipeline.
 
-Kết quả: **250 test**: 39 unit/API/nhà cung cấp LLM, 37 Money Map / Phí đã trả / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 101 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 5 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
+Kết quả: **258 test**: 40 unit/API/nhà cung cấp LLM, 43 Money Map / Sổ dòng tiền / Phí đã trả / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 101 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 6 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
 
 ```bash
 # Test tấn công (do agent QA độc lập viết; thay đổi dữ liệu nên dùng DB riêng):
 TRUENET_DB=/tmp/qa.db TRUENET_LLM=off uvicorn app.main:app --port 8101 &
-TRUENET_URL=http://localhost:8101 python -m pytest tests/test_adversarial.py -q
+TRUENET_URL=http://127.0.0.1:8101 python -m pytest tests/test_adversarial.py -q
 ```
 
 ### 4.1 Bốn tình huống trình diễn
@@ -243,6 +212,8 @@ Riêng MCH-018, góp vốn 80 triệu lớn gần gấp 9 lần tiền bán hàn
 | RM chỉ thấy Money Map khi có đồng ý, thu hồi là mất ngay | `test_rm_sees_money_map_only_with_consent` |
 | Hỏi TrueNet: bịa số, mã đơn lạ, đơn của cửa hàng khác, gọi tiền đang về là mất, "đã gửi khiếu nại", SĐT, trả lời rỗng đều bị chặn; yêu cầu hoàn tiền giùm thì chỉ hướng dẫn lập đề xuất | `test_ask_verifier_blocks_bad_llm_answers`, `test_ask_narrator_intents_are_verified` |
 | Hỏi TrueNet: cửa hàng khác hoặc RM gọi thì 403; câu hỏi injection bị gắn cờ; bảng sự thật không chứa tên người mua | `test_ask_api_tenant_and_roles`, `test_ask_injection_question_flagged_and_still_safe`, `test_ask_good_llm_answer_passes_and_prompt_is_scoped` |
+| AI ghi sai ngày (kể cả ngày có thật nhưng của đơn khác) | `test_ask_verifier_blocks_wrong_dates`, `test_case_verifier_blocks_wrong_dates_and_narrator_always_passes` |
+| Sổ dòng tiền khớp tổng 40 cửa hàng; RM không bao giờ thấy từng giao dịch; phiếu AI ghi đúng cái đã gửi | `tests/test_money_map.py` |
 | Điểm gãy biểu phí: phí vượt lẻ không che được điểm gãy; nhiễu làm tròn không gây báo giả; 1 quan sát chưa đủ kết luận | `test_change_point_algorithm`, `test_fee_changes_match_contract_for_all_merchants` |
 | Đồng ý: cấp, xem, thu hồi | `test_consent_gates_passport`, `test_passport_requires_consent` |
 | PII người mua không xuất hiện trong API | `test_no_buyer_pii_in_responses` |
@@ -257,6 +228,8 @@ Riêng MCH-018, góp vốn 80 triệu lớn gần gấp 9 lần tiền bán hàn
 | Kiểm số Money Map (21/12) | Tính lại Money Map của MCH-018, MCH-011 và phép kiểm tổng sao kê của 40 cửa hàng từ CSV, **không đọc code** | Mọi con số khớp; 40/40 cân 0đ; dò biểu phí 24/24 khớp hợp đồng. Góp ý nhãn đã sửa: tách "đối tác còn nợ" với "khách trả thiếu"; số phải hoàn cho khách lấy số khách đã trả (MCH-011: 1.854.000đ) thay vì net sau phí |
 | QA tấn công, vòng 3 (21/12) | Hỏi TrueNet, Money Map, lịch, dò biểu phí: 101 test | Không có lỗi critical, không rò dữ liệu giữa cửa hàng, không XSS. **Đã sửa 40 phát hiện**, gồm:<br>• tuyên bố đã thực thi kiểu "Tiền đã được chuyển lại cho khách", "Refund completed";<br>• SĐT, số tài khoản, email trong câu hỏi bị che trước khi gửi AI và lưu nhật ký;<br>• số tiền viết "₫", "2tr5", "củ", số không có đơn vị;<br>• mã đơn hay cửa hàng viết lệch ("ord 00373", gạch nối Unicode, tên thương mại của cửa hàng khác);<br>• RM có đồng ý vẫn thấy mã đơn, nay chỉ còn số tổng;<br>• trường LLM chưa kiểm bị trả về, câu trả lời quá dài;<br>• bộ dò biểu phí báo nhầm khi hai mức phí xen kẽ.<br>Kết quả: `tests/test_round3_adversarial.py` 101/101 |
 | Giám khảo giả lập (21/12) | Chấm theo Part C, chạy giao diện ở desktop và di động 390px | Đã sửa: câu tóm tắt một dòng trên Money Map; hero và Money Map cùng cách đếm; lịch ghi "đến hạn, đang trong ân hạn"; tên kênh tiếng Việt; header không dính trên di động; ghi rõ khi trả lời tất định (không dùng AI); VPBank #1 dựa trên giả định thì ghi "CHỈ KHI phí giả định đúng" |
+
+**Đo với AI thật (Gemini, bản phục vụ thực tế `gemini-3.5-flash-lite`, 23/12/2026):** 25/27 lượt hỏi, giải thích, soạn hồ sơ và ý kiến thứ hai đạt; 1 bị chặn, 1 bất đồng được chuyển người xem. Khi để AI tự phân loại 14 đơn, AI đúng 10 và sai 4: vì vậy engine quyết định, AI chỉ giải thích. Chi tiết ở docs/PROMPTS.md mục 11, chạy lại bằng `scripts/eval_ai.py`.
 
 ## 6. Kết quả toàn bộ 2.400 đơn
 - 367 ngoại lệ; 219 khoản đang về đúng hạn (không phải ngoại lệ).

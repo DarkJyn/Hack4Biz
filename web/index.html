@@ -41,6 +41,16 @@
     <div class="map" id="map"></div>
   </section>
 
+  <section class="band" id="flow-band">
+    <div class="head"><div><h2>Sổ dòng tiền <span class="tip" tabindex="0" data-tip="Mỗi đơn đúng một dòng, xếp theo kênh. Tổng bảng bằng đúng số ở mục Dòng tiền. Phí ròng = phí, hoa hồng, khấu trừ theo hợp đồng, sau khi bù trợ giá sàn (có thể âm). Bấm một ô số để xem các giao dịch tạo nên nó."></span></h2><p>Mọi kênh trong một bảng · bấm một ô để xem đúng các giao dịch</p></div><span id="flow-check" class="badge"></span></div>
+    <div class="card flush"><div class="scroll"><table class="mx" id="mx"></table></div></div>
+    <div class="card flush" style="margin-top:12px" id="lg-card">
+      <div class="lgh"><div class="filters" id="lg-f"></div><div class="row lgt"><input id="lg-q" type="search" placeholder="Tìm mã đơn, kênh, trạng thái…" aria-label="Tìm trong sổ dòng tiền"><button id="lg-csv">Tải CSV</button></div></div>
+      <div class="scroll"><table class="stack" id="lg"><thead><tr><th>Ngày</th><th>Đơn / bút toán</th><th>Kênh</th><th class="r">Khách trả</th><th class="r">Phí ròng</th><th class="r">Đáng nhận</th><th class="r">Đã về</th><th>Tiền đang ở đâu</th></tr></thead><tbody></tbody></table></div>
+      <div class="lgm" id="lg-more"></div>
+    </div>
+  </section>
+
   <section class="band" id="cal-band">
     <div class="head"><div><h2>Lịch tiền về <span class="tip" tabindex="0" data-tip="Khoản còn trong hạn xếp theo ngày phải về. Chưa tới mốc kiểm tra lại thì không đòi, không ghi mất."></span></h2><p>Đang về không phải là mất</p></div></div>
     <div class="cal" id="cal"></div>
