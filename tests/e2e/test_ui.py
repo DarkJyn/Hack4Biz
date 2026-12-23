@@ -90,7 +90,7 @@ def test_river_matches_engine_and_drills_down(page):
 
 def test_every_view_on_phone_has_no_overflow_or_undefined(page):
     login(page, 'owner-MCH-018'); page.wait_for_selector('#map svg'); page.set_viewport_size({'width': 390, 'height': 844}); page.wait_for_timeout(200)
-    for h, v in (('tong-quan', 'ov'), ('viec', 'queue-band'), ('dong-tien', 'flow-band'), ('lich', 'cal-band'), ('phi', 'fee-band'), ('kenh', 'rails-band'), ('ho-chieu', 'pass-band'), ('hoi', 'ask-band'), ('don/ORD-00047', 'case-band')):
+    for h, v in (('tong-quan', 'ov'), ('viec', 'queue-band'), ('dong-tien', 'flow-band'), ('lich', 'cal-band'), ('phi', 'fee-band'), ('kenh', 'rails-band'), ('ho-chieu', 'pass-band'), ('ket-noi', 'link-band'), ('hoi', 'ask-band'), ('don/ORD-00047', 'case-band')):
         page.evaluate("h => { location.hash = '#/' + h }", h); page.wait_for_selector(f'#{v}', state='visible'); page.wait_for_timeout(150)
         assert page.evaluate('document.documentElement.scrollWidth') <= 390, v
         t = page.inner_text(f'#{v}'); assert 'undefined' not in t and 'NaN' not in t and '[object' not in t, v
@@ -105,3 +105,15 @@ def test_answers_are_structured_and_question_is_escaped(page):
     assert page.evaluate('window.__xss') is None and page.locator('#ask-out img').count() == 0 and page.locator('#ask-now .stopb').count() == 1
     assert page.locator('#ask-receipt').count() == 1 and page.locator('.turn').count() == 3
     page.click('#ask-now .task >> nth=0'); page.wait_for_selector('#case .jour'); assert not page.errs
+
+def test_connect_scan_files_and_embed(page):
+    login(page, 'owner-MCH-018'); nav(page, 'link-band'); page.wait_for_selector('#drop'); assert '59 đơn' in page.inner_text('#pipe')
+    page.click('#cx-sample'); page.wait_for_selector('.scan'); t = page.inner_text('.scan')
+    assert '1.851.576đ' in t and '1.511.869đ' in t and 'Đã bỏ: Tên khách, Số điện thoại' in t and '1.853.890đ' in t
+    page.set_input_files('#cx-file', [dict(name='<img src=x onerror=window.__x=1>.csv', mimeType='text/csv', buffer='Mã đơn,Ngày bán,Hình thức thanh toán,Tổng tiền\n<img src=x onerror=window.__x=1>,01/09/2026,MoMo,100000\n'.encode())])
+    page.wait_for_selector('.scan h2:has-text("1 đơn")'); assert page.evaluate('window.__x') is None and page.locator('.scan img').count() == 0
+    page.set_input_files('#cx-file', [dict(name='a.csv', mimeType='text/csv', buffer=b'a,b\n1,2\n')]); page.wait_for_selector('#cx-err:not(:empty)')
+    page.click('[data-way="grant"]'); assert 'Chưa nối thật' in page.inner_text('#way')
+    page.click('[data-way="embed"]'); page.click('#cx-on'); f = page.frame_locator('.phone iframe'); f.locator('#w-short').wait_for(); assert f.locator('#w-short').inner_text() == '1.853.890đ'
+    page.click('#cx-off'); f.locator('#w-off').wait_for(); page.set_viewport_size({'width': 390, 'height': 844}); assert page.evaluate('document.documentElement.scrollWidth') <= 390
+    assert not page.errs

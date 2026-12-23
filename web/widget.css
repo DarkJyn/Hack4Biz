@@ -1,0 +1,7 @@
+@import url(/static/fonts.css);
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#12211a;font:500 14px/1.4 Manrope,"Segoe UI",system-ui,sans-serif}
+main{padding:16px;display:grid;gap:12px}header{display:flex;gap:8px;align-items:center;font-weight:700}.logo{width:24px;height:24px}header small{margin-left:auto}
+small,.m{color:#56645c;font-size:12px;font-weight:500}p{margin:0}.big{font-size:28px;font-weight:700;letter-spacing:-.03em;line-height:1.15;color:#c9283c;font-variant-numeric:tabular-nums}.big.z{color:#006239}
+.r{display:flex;gap:8px;align-items:center;justify-content:space-between;border-radius:12px;padding:9px 12px;background:#e3edfc}.r b{color:#13418d}.r.c{background:#fdf0db}.r.c b{color:#7a4300}
+a{display:flex;min-height:44px;align-items:center;justify-content:center;border-radius:12px;background:#12211a;color:#fff;font-weight:600;text-decoration:none}a:focus-visible{outline:2px solid #1f63d2;outline-offset:2px}
+.x{display:grid;justify-items:center;text-align:center;gap:8px;padding:26px 0}.x .i{width:30px;height:30px;stroke:#c9283c;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}

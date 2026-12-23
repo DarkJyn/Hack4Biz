@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS consents(id INTEGER PRIMARY KEY, merchant_id TEXT, pu
 CREATE UNIQUE INDEX IF NOT EXISTS ux_consent_active ON consents(merchant_id) WHERE revoked_at IS NULL;
 CREATE TABLE IF NOT EXISTS partner_inbox(id INTEGER PRIMARY KEY, proposal_id INT, partner TEXT, payload TEXT, submitted_by TEXT, submitted_at TEXT);
 CREATE TABLE IF NOT EXISTS ai_calls(id INTEGER PRIMARY KEY, ts TEXT, actor TEXT, order_id TEXT, mode TEXT, provider TEXT, status TEXT, checks TEXT, output TEXT, merchant_id TEXT);
+CREATE TABLE IF NOT EXISTS links(id INTEGER PRIMARY KEY, merchant_id TEXT, host TEXT, token_hash TEXT UNIQUE, created_by TEXT, created_at TEXT, expires_at TEXT, revoked_by TEXT, revoked_at TEXT, views INT DEFAULT 0);
 """
 def now(): return dt.datetime.now().astimezone().isoformat(timespec='milliseconds')
 _conn = None

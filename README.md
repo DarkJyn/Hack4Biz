@@ -30,6 +30,7 @@ Các công cụ đang có trên thị trường mới giải từng lát cắt:
 | **Hỏi TrueNet** | Hỏi bằng tiếng Việt: "Khi nào tiền về?", "Tôi đang thiếu bao nhiêu, đòi ai?", "Kênh nào nên đổi?", hoặc bấm "Bản tin hôm nay". Trả lời một, hai câu, kèm thẻ số liệu bấm được: ngày tiền về, đơn cần đòi, phí theo tháng | Thẻ số liệu do engine tạo, AI không chạm được vào số (có test). AI chỉ đọc bảng sự thật của **đúng cửa hàng đó** (không có dữ liệu người mua). `verify_ask()` kiểm 8 điều: số tiền, ngày, mã đơn, cửa hàng khác, gọi tiền đang về là mất, PII, tuyên bố đã thực thi, câu trả lời rỗng. Sai thì chặn. Không có key thì dùng câu trả lời tất định |
 | **Phiếu minh bạch AI** | Mỗi câu trả lời cho xem đúng khối dữ liệu đã gửi tới AI, kèm dấu vân tay SHA-256 | Tên và mã cửa hàng bị bỏ trước khi gửi; không có dữ liệu người mua; dấu vân tay lưu trong nhật ký AI |
 | **Phát hiện đổi biểu phí** | "Phí MoMo đổi từ 110 lên 150 bps từ 28/10; khớp hợp đồng CTR-0203 hiệu lực 15/10: sổ nội bộ phải dùng biểu mới" | Thuật toán điểm gãy (L1 có chặn trên, bền với một khoản phí vượt lẻ) chạy trên phí thực trừ, **không đọc biểu phí hợp đồng** khi dò. Kết quả 24/24 phát hiện khớp hợp đồng, 0 báo động giả |
+| **Kết nối** | Ba cách, không đổi cách bán. **Tải file:** kéo file Excel hoặc CSV vẫn xuất từ phần mềm bán hàng, sàn, ngân hàng, tự nhận cột, có kết quả ngay. **Nhúng:** ô TrueNet chỉ đọc nằm trong ứng dụng khác. **Cấp quyền:** ghi rõ cần nối với ai; hiện chưa nối thật với đối tác nào | Quét file khớp engine: 219/219 đơn đang về đúng trạng thái, 0 báo động nhầm trên các đơn khớp ở 40 cửa hàng (`tests/test_connect.py`). File không lưu, cột tên và số điện thoại bị bỏ khi đọc. Mã nhúng chỉ lưu dạng băm, hết hạn 90 ngày, thu hồi là khóa ngay |
 
 Khi làm Money Map, phép kiểm tổng đã lộ ra một lỗi thật của engine: dòng điều chỉnh "phí quảng cáo không gắn đơn" có `provider_txn_id` rỗng nên bị gán vào ORD-01985. Lỗi đã được sửa và có test `test_adjustment_lines_not_attached_to_order_with_missing_txn_id`. Phân bổ 22 mã không đổi.
 
@@ -55,7 +56,8 @@ Mở http://127.0.0.1:8000 (Swagger ở `/docs`). Lần đầu mất khoảng 20
 2. Về **Tổng quan**, bấm các nút **Tình huống của đề bài** (ORD-00047, ORD-02186). ORD-00373 nằm ở **MCH-011**.
 3. Đổi sang **Vận hành** để lập đề xuất, rồi **Kế toán trưởng / Chủ cửa hàng** để duyệt.
 4. Vào **RM VPBank** (`rm-01`): hộ chiếu doanh thu bị khóa cho tới khi chủ cửa hàng đồng ý.
-5. Mở **Hỏi TrueNet**, hỏi "Khi nào tiền về?" và xem **Phiếu minh bạch AI**.
+5. Mở **Kết nối**, bấm **Dùng 3 file mẫu của cửa hàng**, rồi sang **Nhúng sẵn** và bấm **Cho phép hiển thị**.
+6. Mở **Hỏi TrueNet**, hỏi "Khi nào tiền về?" và xem **Phiếu minh bạch AI**.
 
 **AI thật (tùy chọn):** đặt `GEMINI_API_KEY` hoặc `ANTHROPIC_API_KEY` trước khi chạy. Có cả hai thì bên chính lỗi sẽ chuyển sang bên kia. Không có key thì dùng câu trả lời tất định. Mọi cách đều qua cùng bộ kiểm chứng.
 - Biến môi trường:
@@ -72,10 +74,11 @@ app/engine/core.py   lõi tất định: lịch làm việc, hợp đồng theo 
 app/service.py       chạy pipeline, che PII, đóng gói bằng chứng, lưu SQLite, sinh đề xuất 'suggested'
 app/agent.py         LLM/narrator + guard_input + verify() 8 kiểm tra (prompt trích nguyên văn ở docs/PROMPTS.md)
 app/ask.py           Hỏi TrueNet: bảng sự thật của một cửa hàng + verify_ask() 8 kiểm tra + router tất định
+app/connect.py       Kết nối: đọc file Excel/CSV, tự nhận cột, quét theo hợp đồng; mã cho ô nhúng
 app/workflow.py      state machine đề xuất, maker-checker, hộp thư đối tác giả lập
 app/security.py      persona giả lập, vai trò, cô lập tenant phía server
 app/main.py          FastAPI (docs/API.md, docs/openapi.json)
-web/                 giao diện, không cần build: app.js (các màn), art.js (bộ hình vẽ), styles.css, fonts/, img/
+web/                 giao diện, không cần build: app.js (các màn), art.js (bộ hình vẽ), styles.css, widget.* (ô nhúng), fonts/, img/
 tests/               unit + API (pytest), e2e (Playwright)
 docs/                PLAN.md, API.md, PROMPTS.md, openapi.json
 ```
@@ -120,7 +123,7 @@ python -m pytest tests/e2e -q
 ```
 **Chạy toàn bộ luồng tự động bằng một lệnh**: `./scripts/e2e.sh` (Windows: `.\scripts\e2e.ps1`). Script dựng 3 server với DB mới rồi chạy lần lượt: unit/API → e2e trình duyệt → test tấn công vòng 1 → QA vòng 2 → tổng kết pipeline.
 
-Kết quả: **281 test**: 40 unit/API/nhà cung cấp LLM, 43 Money Map / Dòng tiền / Phí đã trả / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 121 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 9 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
+Kết quả: **322 test**: 40 unit/API/nhà cung cấp LLM, 43 Money Map / Dòng tiền / Phí đã trả / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 121 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 40 Kết nối (`tests/test_connect.py`), 10 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
 
 ```bash
 # Test tấn công (do agent QA độc lập viết; thay đổi dữ liệu nên dùng DB riêng):

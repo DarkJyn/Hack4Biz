@@ -14,9 +14,10 @@ Quy trình: nhóm phát triển xây MVP, sau đó **4 agent độc lập** (kh�
 |---|---|
 | Engine, API, nhà cung cấp AI | 40 đạt |
 | Dòng tiền, phí, Hỏi TrueNet, kiểm ngày | 43 đạt |
-| Giao diện (Playwright) | 9 đạt |
+| Kết nối: quét file so với engine, file lạ, ô nhúng | 40 đạt |
+| Giao diện (Playwright) | 10 đạt |
 | Tấn công vòng 1, vòng 2, vòng 3 | 31 + 37 + 121 đạt |
-| **Tổng** | **281 đạt** |
+| **Tổng** | **322 đạt** |
 | Dồn tải phê duyệt (`tests/stress_workflow.py 1`) | 0 vi phạm |
 
 **Tự đánh giá bằng AI thật (23/12/2026)** tìm ra và đã sửa:

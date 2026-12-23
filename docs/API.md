@@ -37,6 +37,11 @@
 | GET | `/api/merchants/{mid}/passport` | nhân sự cửa hàng; **chỉ RM** và chỉ khi có đồng ý (mỗi lần xem được ghi nhật ký); admin luôn bị chặn (403) | — | doanh thu đã xác minh, các khoản không phải doanh thu, tín hiệu AML |
 | GET | `/api/portfolio` | RM, admin | — | 40 cửa hàng, chỉ số tổng hợp, không có dữ liệu người mua |
 | GET | `/api/merchants/{mid}/audit` | chủ cửa hàng, kế toán trưởng | — | nhật ký kiểm toán |
+| GET | `/api/merchants/{mid}/sources` | nhân sự cửa hàng | — | số bản ghi theo nguồn, kênh, mã nhúng đang hiệu lực (không có mã gốc) |
+| GET | `/api/merchants/{mid}/scan-samples` | nhân sự cửa hàng | — | 3 file CSV mẫu từ dữ liệu của chính cửa hàng, người mua đã che |
+| POST | `/api/merchants/{mid}/scan` | nhân sự cửa hàng | `{"files":[{"name","data"}]}`, `data` là base64 của CSV hoặc .xlsx; tối đa 6 file, 2 MB và 20.000 dòng mỗi file | `states` (đã về, đang về, quá hạn, thiếu, thừa...), `need`, `rows[]`, `files[]` (cột nhận được, cột đã bỏ), `skipped[]`. Không lưu file, không tạo đề xuất, không gửi tới AI |
+| POST / DELETE | `/api/merchants/{mid}/links`, `/links/{id}` | **chỉ chủ cửa hàng** | POST `{"host":"pos\|bank"}` | mã nhúng, chỉ trả về một lần; máy chủ giữ mã băm SHA-256; hạn 90 ngày; cấp mã mới thì mã cũ khóa |
+| GET | `/api/widget` | ô nhúng `/nhung#<mã>` | `Authorization: Bearer <mã nhúng>` | chỉ số tổng: `short, in_transit, refund_due, todo`; không có mã đơn, không có người mua |
 | GET | `/api/partner-inbox` | admin | — | gói chứng từ con người đã nộp cho đối tác (giả lập) |
 
 **State machine của đề xuất:** `suggested → prepared → approved_l1 → [approved_l2] → [bank_reviewed] → ready → submitted_by_human | done_by_human`. Có thể chuyển sang `rejected` ở các bước duyệt.

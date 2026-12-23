@@ -44,3 +44,9 @@ Các nguồn này **tách biệt** với quan sát trên bộ dữ liệu đề 
 - Năm 2025, giao dịch QR tăng 50,94% về số lượng và 124,06% về giá trị: https://vneconomy.vn/gia-tri-thanh-toan-khong-dung-tien-mat-nam-2025-gap-khoang-28-lan-gdp.htm (02/02/2026).
 - COD chiếm khoảng 67% giao dịch mua online năm 2024 (PCMI): https://nghiencuu.tapchikinhtetaichinh.vn/thanh-toan-trong-thuong-mai-dien-tu-tai-viet-nam-xu-huong-chuyen-dich-thuan-loi-rui-ro-va-ham-y-chinh-sach-huong-toi-giai-doan-2026-2030-131998.html (17/12/2025).
 - Không tìm được số liệu định lượng về thất thoát do đối soát; BRD không dùng con số nào cho phần này.
+
+### Khả năng kết nối (tra ngày 23/12/2026; MVP chưa nối thật với bên nào)
+- Sapo có tài liệu webhook cho ứng dụng, gồm `orders/create`, `orders/paid`, `order_transactions/create`: https://support.sapo.vn/sapo-webhook
+- VPBank giới thiệu Open API cho đối tác, phạm vi cụ thể cần hỏi ngân hàng: https://www.vpbank.com.vn/tin-tuc/tin-vpbank/2025/open-api-nen-tang-mo-cho-moi-tich-hop-thong-minh
+- Cake by VPBank và KiotViet ký hợp tác tháng 10/2026, dự kiến có gói vay tín chấp cho hộ kinh doanh trên ứng dụng KiotViet: https://www.vietnamplus.vn/cake-by-vpbank-va-kiotviet-hop-tac-cung-cap-giai-phap-so-cho-ho-kinh-doanh-post1140519.vnp
+- KiotViet, Shopee, TikTok Shop, hãng vận chuyển: chưa xác nhận được từ tài liệu chính thức là lấy được dữ liệu nào.

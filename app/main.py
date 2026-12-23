@@ -2,12 +2,12 @@
 import json
 from typing import Literal, Optional
 import sqlite3, re
-from fastapi import FastAPI, Depends, HTTPException, Body, Path, Request
+from fastapi import FastAPI, Depends, HTTPException, Body, Path, Request, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import db, service, workflow, agent, security, ask as askmod
+from . import db, service, workflow, agent, security, ask as askmod, connect
 from .security import user, require_merchant_scope, require_role, PERSONAS
 from .config import ROOT, AS_OF, LLM_ENABLED, LLM_PROVIDERS, MODELS, ENGINE_VERSION
 from .engine import VPB
@@ -245,6 +245,44 @@ def passport(mid: str, u=Depends(user)):
     if scope == 'aggregate': db.audit(f"{u['name']} [{u['id']}]", u['role'], 'passport_viewed_by_bank', mid, detail=f"theo đồng ý #{c['id']}: {c['purpose']}")
     return dict(merchant_id=mid, trade_name=m['trade_name'], verified_revenue=m['verified_revenue'], credits=m['credits'], aml_signals=m['aml_signals'], consent=c, as_of=AS_OF)
 
+# ---------- kết nối: tải file, nhúng ----------
+def _own(u, mid):
+    if require_merchant_scope(u, mid) != 'full': raise HTTPException(403, 'Chỉ dành cho nhân sự của cửa hàng')
+@app.get('/api/merchants/{mid}/sources')
+def sources(mid: str, u=Depends(user)):
+    _own(u, mid); return connect.sources(mid, [c['rail'] for c in service.merchant(mid)['channels_detail']]) | dict(links=connect.links(mid))
+
+@app.get('/api/merchants/{mid}/scan-samples')
+def scan_samples(mid: str, u=Depends(user)):
+    """File mẫu lấy từ dữ liệu của đúng cửa hàng này, tên và số điện thoại người mua đã che."""
+    _own(u, mid); return connect.samples(mid, {c['order_id']: c['rail'] for c in service.cases_of(mid)})
+
+class ScanFile(BaseModel): name: str = Field(..., min_length=1, max_length=120); data: str = Field(..., max_length=2_800_000)
+class ScanReq(BaseModel): files: list[ScanFile] = Field(..., min_length=1, max_length=connect.MAX_FILES)
+@app.post('/api/merchants/{mid}/scan')
+def scan(mid: str, body: ScanReq, u=Depends(user)):
+    """Quét file (CSV, Excel; nội dung base64) theo hợp đồng của cửa hàng. Xử lý trong bộ nhớ: không lưu file, không tạo đề xuất, không gửi tới AI."""
+    _own(u, mid); r = connect.scan(mid, [f.model_dump() for f in body.files])
+    db.audit(f"{u['name']} [{u['id']}]", u['role'], 'file_scan', mid, detail=f"{', '.join(f['label'] + ' ' + str(f['n']) + ' dòng' for f in r['files'])}; không lưu file"); return r
+
+class LinkReq(BaseModel): host: Literal['pos', 'bank']
+@app.post('/api/merchants/{mid}/links')
+def open_link(mid: str, body: LinkReq, u=Depends(user)):
+    require_merchant_scope(u, mid); require_role(u, 'merchant_owner'); me = f"{u['name']} [{u['id']}]"
+    r = connect.open_link(mid, body.host, me); db.audit(me, u['role'], 'embed_granted', mid, detail=f"{r['host_name']}, chỉ đọc, hết hạn {r['expires_at'][:10]}"); return r
+@app.delete('/api/merchants/{mid}/links/{lid}')
+def close_link(mid: str, lid: int = Path(..., ge=1, le=2_000_000_000), u=Depends(user)):
+    require_merchant_scope(u, mid); require_role(u, 'merchant_owner'); me = f"{u['name']} [{u['id']}]"
+    if not connect.close_link(mid, lid, me): raise HTTPException(404, 'Không có mã nhúng đang hiệu lực')
+    db.audit(me, u['role'], 'embed_revoked', mid, detail=f'mã nhúng #{lid}'); return {}
+
+@app.get('/api/widget')
+def widget(authorization: str = Header('')):
+    """Dữ liệu cho ô nhúng: chỉ số tổng, không có mã đơn, không có người mua. Xác thực bằng mã nhúng, không dùng persona."""
+    l = connect.link_of(authorization.removeprefix('Bearer ').strip()); m = _summary(l['merchant_id'])
+    return dict(trade_name=m['trade_name'], as_of=AS_OF, short=m['hero']['short'], short_n=m['hero']['short_n'], in_transit=m['hero']['in_transit'], in_transit_n=m['hero']['in_transit_n'],
+                refund_due=m['money_map']['customer_refund_due'], todo=m['hero']['action_n'])
+
 # ---------- RM, kiểm toán, đối tác giả lập ----------
 @app.get('/api/portfolio')
 def portfolio(u=Depends(user)):
@@ -270,4 +308,6 @@ def inbox(u=Depends(user)):
 # ---------- giao diện ----------
 app.mount('/static', StaticFiles(directory=ROOT / 'web'), name='static')
 @app.get('/', include_in_schema=False)
-def index(): return FileResponse(ROOT / 'web' / 'index.html')
+def index(): return FileResponse(ROOT / 'web' / 'index.html', headers={'Content-Security-Policy': "frame-ancestors 'none'"})
+@app.get('/nhung', include_in_schema=False)
+def embed(): return FileResponse(ROOT / 'web' / 'widget.html', headers={'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src data:; frame-ancestors 'self'", 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'})

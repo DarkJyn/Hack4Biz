@@ -5,7 +5,8 @@ const ICON = {home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1
   shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4', chat: 'M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', check: 'M20 6 9 17l-5-5', alert: 'M12 8v5M12 17h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
   x: 'M18 6 6 18M6 6l12 12', file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h4', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01', clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 7v5l3 2',
   right: 'm9 5 7 7-7 7', down: 'm5 9 7 7 7-7', back: 'M19 12H5M11 6l-6 6 6 6', go: 'M5 12h14M13 6l6 6-6 6', send: 'M12 19V5M6 11l6-6 6 6', lock: 'M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', out: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10',
-  down2: 'M12 4v12M6 11l6 6 6-6M4 21h16', more: 'M5 12h.01M12 12h.01M19 12h.01', hand: 'M12 3v18M7 7h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', flag: 'M5 22V3h12l-2 4 2 4H5'};
+  down2: 'M12 4v12M6 11l6 6 6-6M4 21h16', more: 'M5 12h.01M12 12h.01M19 12h.01', hand: 'M12 3v18M7 7h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8', plug: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4', up: 'M12 16V4M6 9l6-6 6 6M4 21h16', key: 'M8 19a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM11.500 10.500 20 2M16 6l3 3', grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', flag: 'M5 22V3h12l-2 4 2 4H5'};
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
 // Dấu kênh: ô màu nhạt + nét đậm cùng tông. Chữ cái chỉ để nhận ra kênh, không phải logo.

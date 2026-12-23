@@ -1082,6 +1082,308 @@
     }
    }
   },
+  "/api/merchants/{mid}/sources": {
+   "get": {
+    "summary": "Sources",
+    "operationId": "sources_api_merchants__mid__sources_get",
+    "parameters": [
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Mid"
+      }
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "X-User-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/merchants/{mid}/scan-samples": {
+   "get": {
+    "summary": "Scan Samples",
+    "description": "File mẫu lấy từ dữ liệu của đúng cửa hàng này, tên và số điện thoại người mua đã che.",
+    "operationId": "scan_samples_api_merchants__mid__scan_samples_get",
+    "parameters": [
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Mid"
+      }
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "X-User-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/merchants/{mid}/scan": {
+   "post": {
+    "summary": "Scan",
+    "description": "Quét file (CSV, Excel; nội dung base64) theo hợp đồng của cửa hàng. Xử lý trong bộ nhớ: không lưu file, không tạo đề xuất, không gửi tới AI.",
+    "operationId": "scan_api_merchants__mid__scan_post",
+    "parameters": [
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Mid"
+      }
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "X-User-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScanReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/merchants/{mid}/links": {
+   "post": {
+    "summary": "Open Link",
+    "operationId": "open_link_api_merchants__mid__links_post",
+    "parameters": [
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Mid"
+      }
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "X-User-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/merchants/{mid}/links/{lid}": {
+   "delete": {
+    "summary": "Close Link",
+    "operationId": "close_link_api_merchants__mid__links__lid__delete",
+    "parameters": [
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Mid"
+      }
+     },
+     {
+      "name": "lid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "maximum": 2000000000,
+       "minimum": 1,
+       "title": "Lid"
+      }
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "X-User-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/widget": {
+   "get": {
+    "summary": "Widget",
+    "description": "Dữ liệu cho ô nhúng: chỉ số tổng, không có mã đơn, không có người mua. Xác thực bằng mã nhúng, không dùng persona.",
+    "operationId": "widget_api_widget_get",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/portfolio": {
    "get": {
     "summary": "Portfolio",
@@ -1264,6 +1566,23 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "LinkReq": {
+    "properties": {
+     "host": {
+      "type": "string",
+      "enum": [
+       "pos",
+       "bank"
+      ],
+      "title": "Host"
+     }
+    },
+    "type": "object",
+    "required": [
+     "host"
+    ],
+    "title": "LinkReq"
+   },
    "Note": {
     "properties": {
      "note": {
@@ -1304,6 +1623,45 @@
     },
     "type": "object",
     "title": "Ref"
+   },
+   "ScanFile": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "data": {
+      "type": "string",
+      "maxLength": 2800000,
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "data"
+    ],
+    "title": "ScanFile"
+   },
+   "ScanReq": {
+    "properties": {
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/ScanFile"
+      },
+      "type": "array",
+      "maxItems": 6,
+      "minItems": 1,
+      "title": "Files"
+     }
+    },
+    "type": "object",
+    "required": [
+     "files"
+    ],
+    "title": "ScanReq"
    },
    "ValidationError": {
     "properties": {

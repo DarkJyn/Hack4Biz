@@ -10,7 +10,7 @@ TRUENET_DB=$TMP/ui.db  python -m uvicorn app.main:app --port $PORT_UI  >$TMP/ui.
 TRUENET_DB=$TMP/adv.db python -m uvicorn app.main:app --port $PORT_ADV >$TMP/adv.log 2>&1 & P2=$!
 TRUENET_DB=$TMP/r2.db  python -m uvicorn app.main:app --port $PORT_R2  >$TMP/r2.log 2>&1 & P3=$!
 echo "== 1/4 Unit + API (pipeline 2.400 đơn, quy tắc Phụ lục A, phân quyền, maker-checker, verifier)"
-python -m pytest tests/test_engine.py tests/test_api.py -q || RC=1
+python -m pytest tests/test_engine.py tests/test_api.py tests/test_connect.py -q || RC=1
 for p in $PORT_UI $PORT_ADV $PORT_R2; do for i in $(seq 1 120); do curl -sf localhost:$p/api/health >/dev/null && break; sleep 1; done; done
 echo "== 2/4 E2E trình duyệt (4 tình huống trình diễn, đồng ý, cô lập)"
 TRUENET_URL=http://localhost:$PORT_UI python -m pytest tests/e2e -q -p no:cacheprovider || RC=1

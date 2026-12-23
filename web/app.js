@@ -61,12 +61,12 @@ async function showLogin() {
   $('#other').innerHTML = ms.map(x => { const [id, n] = x.split('|'); return `<option value="${esc(id)}">${esc(id)} · ${esc(n)}</option>`; }).join('');
 }
 function clearPanels() {   // xóa sạch DOM của phiên trước: không để lại dữ liệu cửa hàng cũ
-  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#trio', '#tie', '#fees', '#fee-ev', '#fee-check', '#map-check', '#tie-check', '#mx', '#lg-f', '#lg tbody', '#lg-more', '#flow-check', '#cal', '#ask-out', '#ask-presets', '#side', '#tabbar', '#queue', '#filters', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox', '#store',
+  ['#case', '#dp-case', '#b-detail', '#rails', '#pass', '#map', '#trio', '#tie', '#fees', '#fee-ev', '#fee-check', '#map-check', '#tie-check', '#mx', '#lg-f', '#lg tbody', '#lg-more', '#flow-check', '#cal', '#ask-out', '#ask-presets', '#side', '#tabbar', '#queue', '#filters', '#demos', '#pf tbody', '#dp tbody', '#b-kpis', '#runinfo', '#inbox', '#store', '#pipe', '#ways', '#way',
     '#h-title', '#h-sub', '#c-title', '#c-sub', '#q-sub', '#fee-sub', '#rails-sub'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
   ['#ask-q', '#quick-q', '#lg-q'].forEach(s => $(s).value = ''); hideTip();
 }
 async function login(id) {
-  S.u = null; S.m = null; S.cases = []; S.sel = null; S.orderFilter = null; S.fee = null; S.filter = 'act'; S.chat++; clearPanels();   // xóa toàn bộ trạng thái phiên trước
+  S.u = null; S.m = null; S.cases = []; S.sel = null; S.orderFilter = null; S.fee = null; S.filter = 'act'; S.cx = null; S.chat++; clearPanels();   // xóa toàn bộ trạng thái phiên trước
   try { S.u = await api('/api/me', {headers: {'X-User-Id': id}}); } catch (e) { toast('Không đăng nhập được: ' + e.message); showLogin(); return; }
   try { sessionStorage.setItem('truenet_user', id); } catch (e) {}
   ['#merchant', '#bank', '#disputes', '#admin'].forEach(s => $(s).hidden = true); $('#login').hidden = true; $('#shell').hidden = false; $('#ask-open').hidden = true; $('#tabbar').hidden = true;
@@ -80,7 +80,7 @@ async function login(id) {
 
 /* ---------- điều hướng: mỗi mục một màn ---------- */
 const NAV = [['ov', 'Tổng quan', 'home', 'tong-quan'], ['queue-band', 'Việc cần làm', 'list', 'viec'], ['flow-band', 'Dòng tiền', 'flow', 'dong-tien'], ['cal-band', 'Lịch tiền về', 'cal', 'lich'],
-  ['fee-band', 'Phí đã trả', 'receipt', 'phi'], ['rails-band', 'Kênh thu tiền', 'card', 'kenh'], ['pass-band', 'Hộ chiếu doanh thu', 'shield', 'ho-chieu']];
+  ['fee-band', 'Phí đã trả', 'receipt', 'phi'], ['rails-band', 'Kênh thu tiền', 'card', 'kenh'], ['pass-band', 'Hộ chiếu doanh thu', 'shield', 'ho-chieu'], ['link-band', 'Kết nối', 'plug', 'ket-noi']];
 const SLUG = Object.fromEntries([...NAV.map(n => [n[0], n[3]]), ['ask-band', 'hoi']]);
 function renderNav() {
   const act = S.cases.filter(c => c.tier <= 2).length;
@@ -95,7 +95,7 @@ function go(id, push = true, slug) {
   $$('[data-nav]').forEach(a => { const on = a.dataset.nav === id || (id === 'case-band' && a.dataset.nav === 'queue-band'); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   $('#ask-open').classList.toggle('on', id === 'ask-band');
   const h = '#/' + (slug || SLUG[id]); if (push && location.hash !== h) history.pushState({}, '', h);
-  if (id === 'ov') renderMap(); if (id === 'ask-band') setTimeout(() => $('#ask-q').focus({preventScroll: true}), 30);
+  if (id === 'ov') renderMap(); if (id === 'link-band' && !S.cx) renderLink(); if (id === 'ask-band') setTimeout(() => $('#ask-q').focus({preventScroll: true}), 30);
   if (!same || push) window.scrollTo(0, 0);
 }
 function route(push = false) {
@@ -551,6 +551,69 @@ async function openAdmin() {
   $('#runinfo').innerHTML = `<div class="ch"><h2>Lần chạy ${r.id}</h2><small>${esc(vdate(String(r.finished_at).replace('T', ' ').slice(0, 16)))}</small></div><div class="figs"><div><small>Đơn</small><b class="num">${r.n_orders}</b></div><div><small>Ngoại lệ</small><b class="num">${r.n_exceptions}</b></div><div><small>Giây</small><b class="num">${esc(num1(r.summary.seconds))}</b></div><div><small>AI qua kiểm chứng</small><b class="num">${st.verified}/${st.total}</b></div></div><div class="tags">${Object.entries(r.summary.by_code).map(([k, v]) => `<span>${esc(NAME[k] || k)} ${v}</span>`).join('')}</div>`;
   $('#inbox').innerHTML = ib.map(x => `<div class="card"><b>${esc(x.partner)}</b> · đề xuất ${x.proposal_id} · ${esc(x.payload.order_id)} · ${vnd(x.payload.amount_vnd)}<br><small>Nộp bởi ${esc(x.submitted_by)} lúc ${esc(x.submitted_at)}. Duyệt: ${esc(x.payload.approvals.join(', '))}</small></div>`).join('') || '<p class="empty card">Chưa có hồ sơ nào được nộp.</p>';
 }
+
+/* ---------- Kết nối: tải file, cấp quyền, nhúng ---------- */
+const WAYS = [['file', 'up', 'Tải file', 'Dùng được ngay', 'ok', 'Kéo file bạn vẫn xuất vào đây'], ['grant', 'key', 'Cấp quyền', 'Cần đối tác', '', 'Bấm đồng ý một lần, dữ liệu tự về'], ['embed', 'grid', 'Nhúng sẵn', 'Bản chạy thử', 'wait', 'Có sẵn trong ứng dụng đang dùng']];
+const CXT = {overdue: 'bad', short: 'bad', no_bank: 'bad', over: 'cust', in_transit: 'wait', due_only: 'mute', received: 'ok', cash: 'ok'};
+async function renderLink() {
+  const u = S.u, cx = S.cx = {way: 'file', files: [], res: null, host: 'pos', links: []}, r = await api(`/api/merchants/${S.m.merchant_id}/sources`); if (S.cx !== cx || S.u !== u) return;
+  cx.links = r.links; const c = r.counts, P = [['shop', 'Cửa hàng bán', `${c.orders} đơn`], ['pay', 'Khách trả', `${c.payments} giao dịch`], ['slip', 'Bên thu trừ phí, trả về', `${c.payouts} dòng đối soát`], ['bank', 'Tài khoản ngân hàng', `${c.bank} dòng sao kê`]];
+  $('#pipe').innerHTML = `<ol class="pipe">${P.map(([s, l, n]) => `<li><span class="stn">${station(s)}</span><b>${l}</b><em class="num">${esc(n)}</em></li>`).join('')}</ol>
+    <div class="reader">${logo}<b>TrueNet đọc bản sao và đối chiếu</b><span>${ic('check')}Tiền không đi qua TrueNet</span><span>${ic('check')}TrueNet dừng, cửa hàng vẫn bán</span></div>`;
+  renderWay();
+}
+function renderWay() {
+  const cx = S.cx; $('#ways').innerHTML = WAYS.map(([k, i, l, s, tone, d]) => `<button class="way" data-way="${k}" aria-pressed="${cx.way === k}"><span class="wi">${ic(i)}</span><span><b>${l}</b><small>${d}</small></span><span class="pill ${tone}">${s}</span></button>`).join('');
+  ({file: wayFile, grant: wayGrant, embed: wayEmbed})[cx.way]();
+}
+const b64 = async f => { const a = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return btoa(s); };
+function wayFile() {
+  const cx = S.cx, r = cx.res;
+  $('#way').innerHTML = `<div class="card drop" id="drop">${station('slip')}<div><h2>${r ? 'Quét file khác' : 'Thả file Excel hoặc CSV vào đây'}</h2><p class="mut">Đơn bán hàng, báo cáo đối soát, sao kê. Cột được nhận tự động.</p></div>
+    <div class="row"><button id="cx-pick">${ic('file')}Chọn file</button><button class="pri" id="cx-sample">Dùng 3 file mẫu của cửa hàng</button></div><input type="file" id="cx-file" multiple accept=".csv,.txt,.xlsx" hidden aria-label="Chọn file Excel hoặc CSV"></div>
+    <p class="err" id="cx-err" role="alert"></p><div id="cx-out" aria-live="polite">${r ? scanHTML(r) : ''}</div>`;
+  const inp = $('#cx-file'), dz = $('#drop'); $('#cx-pick').onclick = () => inp.click();
+  const take = async fs => { const L = [...fs]; if (!L.length) return; if (L.some(f => f.size > 2e6)) { $('#cx-err').textContent = 'Mỗi file tối đa 2 MB'; return; } runScan(await Promise.all(L.map(async f => ({name: f.name.slice(-120), data: await b64(f)}))), false); };
+  inp.onchange = () => take(inp.files); dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over'); dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); take(e.dataTransfer.files); };
+  $('#cx-sample').onclick = async () => { try { const xs = await api(`/api/merchants/${S.m.merchant_id}/scan-samples`); if (S.cx !== cx) return; runScan(await Promise.all(xs.map(async x => ({name: x.name, data: await b64(new Blob([x.text]))}))), true); } catch (e) { $('#cx-err').textContent = e.message; } };
+}
+async function runScan(files, sample) {
+  const cx = S.cx, mid = S.m.merchant_id; $('#cx-err').textContent = ''; $('#cx-out').innerHTML = '<div class="think"><i></i><i></i><i></i><span>Đang đọc file</span></div>';
+  try { const r = await post(`/api/merchants/${mid}/scan`, {files}); if (S.cx !== cx) return; cx.res = {...r, sample}; if (cx.way === 'file') { wayFile(); $('#cx-out').scrollIntoView({behavior: 'smooth', block: 'start'}); } }
+  catch (e) { if (S.cx === cx && $('#cx-err')) { $('#cx-out').innerHTML = ''; $('#cx-err').textContent = e.message; } }
+}
+function scanHTML(r) {
+  const s = r.states, sum = (...k) => k.reduce((a, x) => a + s[x].amount, 0), n = (...k) => k.reduce((a, x) => a + s[x].n, 0), full = S.m.hero.short, L = [['Đã về', sum('received', 'cash'), n('received', 'cash'), 'ok'], ['Đang về, trong hạn', sum('in_transit'), n('in_transit'), 'wait'], ['Cần đòi', r.need, r.need_n, 'bad'], ['Về thừa', sum('over'), n('over'), 'cust'], ['Qua hạn, cần file đối soát', sum('due_only'), n('due_only'), 'mute']].filter(x => x[2]);
+  return `<div class="card scan"><div class="ch"><h2>${r.orders} đơn, quét xong trong ${r.ms < 1000 ? r.ms + ' mili giây' : num1(r.ms / 1000) + ' giây'}</h2><span class="badge">${ic('lock')}File không được lưu</span></div>
+    <div class="two"><div><div class="stats">${L.slice(0, 4).map(([l, a, k, t]) => `<div class="${t}"><small>${l}</small><b class="num">${esc(vnd(a))}</b><small>${k} đơn</small></div>`).join('')}</div>
+    <div class="sb" role="img" aria-label="Tỷ lệ tiền theo trạng thái">${L.map(([, a, , t]) => `<i class="${t}" style="flex:${Math.max(a, 1)}"></i>`).join('')}</div>
+    ${r.bank ? `<p class="note">${ic('info')}<span>Sao kê có ${esc(vnd(r.bank.credits))} tiền vào, trong đó ${esc(vnd(r.bank.sales))} là tiền bán hàng.</span></p>` : ''}
+    ${!r.has.payouts ? `<p class="note">${ic('info')}<span>Thêm báo cáo đối soát để biết đơn nào đã về.</span></p>` : ''}</div>
+    <div class="fls">${r.files.map(f => `<div class="fl1">${ic('file')}<div><b>${esc(f.label)}</b><small>${esc(f.name)}, ${f.n} dòng, nhận ${f.columns.length} cột</small>${f.dropped.length ? `<small class="drp">${ic('shield')}Đã bỏ: ${esc(f.dropped.join(', '))}</small>` : ''}</div>${ic('check')}</div>`).join('')}${r.skipped.map(k => `<p class="note bad">${ic('alert')}<span>${esc(k.why)}: bỏ qua ${k.n} dòng</span></p>`).join('')}</div></div>
+    ${r.rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Đơn</th><th>Kênh</th><th class="r">Đáng nhận</th><th class="r">Đã về</th><th>Hạn</th><th>Kết luận</th></tr></thead><tbody>${r.rows.slice(0, 12).map(o => `<tr><td data-l="Đơn"><b>${esc(o.ref)}</b></td><td data-l="Kênh"><span class="rk">${mk(o.rail)}${esc(RAILN[o.rail] || o.rail)}</span></td><td data-l="Đáng nhận" class="r">${esc(vnd(o.net))}</td><td data-l="Đã về" class="r">${esc(vnd(o.received))}</td><td data-l="Hạn">${esc(d2(o.due))}${o.late ? `<small>quá ${o.late} ngày làm việc</small>` : ''}</td><td data-l="Kết luận"><span class="pill ${CXT[o.state]}">${esc(r.labels[o.state])}</span></td></tr>`).join('')}</tbody></table></div>${r.rows.length + r.more > 12 ? `<p class="fine">Và ${r.rows.length + r.more - 12} đơn khác.</p>` : ''}` : ''}
+    ${r.sample ? `<p class="fine">${r.need === full ? 'Khớp với bản đầy đủ' : `Bản đầy đủ ra ${esc(vnd(full))}, chênh ${esc(vnd(Math.abs(full - r.need)))}`}. Bản đầy đủ đọc thêm dữ liệu cổng thanh toán, két tiền mặt và sổ sách.</p>` : ''}</div>`;
+}
+const PARTNER = [['shop', 'Phần mềm bán hàng', 'KiotViet, Sapo', 'Đơn, khách trả, trạng thái', 'Sapo có webhook đơn hàng', 'https://support.sapo.vn/sapo-webhook'], ['slip', 'Sàn', 'Shopee, TikTok Shop, Lazada', 'Đối soát từng đơn', 'Cần đăng ký đối tác'], ['pay', 'Cổng, ví, thẻ', 'MoMo, ZaloPay, VNPAY', 'Giao dịch, kỳ trả tiền', 'Cần hợp đồng với từng bên'], ['truck', 'Hãng vận chuyển', 'GHN, GHTK, J&T', 'Bảng kê tiền thu hộ', 'Bắt đầu bằng file'], ['bank', 'Ngân hàng', 'VPBank', 'Báo có, sao kê', 'VPBank có giới thiệu Open API', 'https://www.vpbank.com.vn/tin-tuc/tin-vpbank/2025/open-api-nen-tang-mo-cho-moi-tich-hop-thong-minh']];
+function wayGrant() {
+  $('#way').innerHTML = `<div class="card"><div class="ch"><h2>Mỗi bên chỉ cho phần mình đang có</h2><span class="pill">Chưa nối thật với bên nào</span></div><ul class="prt">${PARTNER.map(([s, l, who, d, st, url]) => `<li>${station(s)}<div><b>${l}</b><small>${who}</small></div><span>${d}</span><span class="mut">${url ? `<a href="${url}" target="_blank" rel="noopener">${st}</a>` : st}</span></li>`).join('')}</ul>
+    <p class="note">${ic('shield')}<span>Quyền chỉ đọc, chủ cửa hàng cấp và thu hồi. Tên, số điện thoại người mua bị bỏ ngay khi đọc.</span></p></div>`;
+}
+const HOSTN = {pos: 'Phần mềm bán hàng', bank: 'Ứng dụng ngân hàng'};
+function wayEmbed() {
+  const cx = S.cx, h = cx.host, owner = S.u.role === 'merchant_owner', l = cx.links.find(x => x.host === h), live = cx.live && cx.live.host === h ? cx.live : null, menu = h === 'pos' ? [['receipt', 'Bán hàng'], ['list', 'Đơn hàng'], ['box', 'Kho'], ['user', 'Khách']] : [['flow', 'Chuyển tiền'], ['card', 'Thẻ'], ['receipt', 'Hóa đơn'], ['clock', 'Lịch sử']];
+  $('#way').innerHTML = `<div class="card emb"><div><div class="seg">${Object.keys(HOSTN).map(k => `<button data-host="${k}" aria-pressed="${k === h}">${HOSTN[k]}</button>`).join('')}</div>
+    <h2>Mở ứng dụng quen thuộc là thấy tiền của mình</h2>
+    <ul class="gives"><li>${station('shop')}<span><b>Phần mềm bán hàng</b>biết đã bán gì</span></li><li>${station('bank')}<span><b>Ngân hàng</b>biết tiền nào đã vào</span></li><li><span class="lg2">${logo}</span><span><b>TrueNet</b>nối hai đầu, chỉ ra khoản còn thiếu</span></li></ul>
+    <ul class="checks"><li class="ok">${ic('check')}<span>Chỉ số tổng, chỉ đọc</span></li><li class="ko">${ic('x')}<span>Không mã đơn, không người mua</span></li><li class="ok">${ic('check')}<span>Hết hạn sau 90 ngày</span></li><li class="ok">${ic('check')}<span>Thu hồi là khóa ngay</span></li></ul>
+    <div class="row">${owner ? `<button class="pri" id="cx-on">${ic('key')}${l ? 'Cấp mã mới' : 'Cho phép hiển thị'}</button>${l ? '<button class="danger" id="cx-off">Thu hồi</button>' : ''}` : '<p class="mut">Chỉ chủ cửa hàng mới cho phép hiển thị.</p>'}</div>
+    ${l ? `<p class="fine" id="cx-link">Đang cho phép, cấp bởi ${esc(l.created_by.replace(/ \[.*\]$/, ''))}, hết hạn ${esc(vdate(l.expires_at.slice(0, 10)))}.</p>` : ''}<p class="err" id="cx-err" role="alert"></p></div>
+    <figure><div class="phone"><div class="ph-h">${HOSTN[h]}</div><div class="ph-m">${menu.map(([i, t]) => `<span>${ic(i)}${t}</span>`).join('')}</div>
+    <div class="slot">${live ? `<iframe title="Ô TrueNet trong ${HOSTN[h].toLowerCase()}" src="${esc(live.url)}" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>` : `<div class="noslot">${ic('lock')}<b>Chỗ của ô TrueNet</b><small>${l ? 'Mã chỉ hiện một lần. Cấp mã mới để xem thử.' : 'Chờ chủ cửa hàng cho phép'}</small></div>`}</div></div><figcaption>Khung ứng dụng là minh họa, ô TrueNet chạy thật.</figcaption></figure></div>`;
+  const mid = S.m.merchant_id, redo = async () => { const r = await api(`/api/merchants/${mid}/sources`); if (S.cx !== cx) return; cx.links = r.links; if (cx.way === 'embed') wayEmbed(); }, fail = e => { if ($('#cx-err')) $('#cx-err').textContent = e.message; };
+  if ($('#cx-on')) $('#cx-on').onclick = async () => { try { cx.live = await post(`/api/merchants/${mid}/links`, {host: h}); await redo(); } catch (e) { fail(e); } };
+  if ($('#cx-off')) $('#cx-off').onclick = async () => { try { await api(`/api/merchants/${mid}/links/${l.id}`, {method: 'DELETE'}); await redo(); toast('Đã thu hồi, ô nhúng khóa ngay'); } catch (e) { fail(e); } };
+}
+$('#link-band').addEventListener('click', e => { const w = e.target.closest('[data-way]'), h = e.target.closest('[data-host]'); if (w) { S.cx.way = w.dataset.way; renderWay(); $(`[data-way="${S.cx.way}"]`).focus({preventScroll: true}); } else if (h) { S.cx.host = h.dataset.host; wayEmbed(); } });
 
 /* ---------- chú thích nổi ---------- */
 const tipBox = $('#tip'); const hideTip = () => { tipBox.hidden = true; };

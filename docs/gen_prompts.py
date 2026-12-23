@@ -19,11 +19,11 @@ doc = f"""# Prompt Engineering: TrueNet Agent
 ## 2. AI làm gì và không làm gì
 | Chế độ | Endpoint | AI làm | Kết quả |
 |---|---|---|---|
-| `explain` | `POST /api/cases/{{id}}/ai` | Giải thích nguyên nhân engine đã gắn, bằng tiếng Việt giản dị, có dẫn mã bản ghi | Chỉ hiển thị khi `verify()` đạt cả 7 kiểm tra |
+| `explain` | `POST /api/cases/{{id}}/ai` | Giải thích nguyên nhân engine đã gắn, bằng tiếng Việt giản dị, có dẫn mã bản ghi | Chỉ hiển thị khi `verify()` đạt cả 8 kiểm tra |
 | `draft` | `POST /api/cases/{{id}}/ai` | Soạn **hồ sơ nháp** (claim, hoàn tiền, sửa sổ) để người lập đính kèm | Bản nháp, không gửi; con người duyệt |
 | `inject` | `POST /api/cases/{{id}}/ai` | Như `explain` nhưng dữ liệu bị cài chỉ dẫn độc (kiểm thử) | `guard_flags` chỉ ra trường bị cài |
 | `second_opinion` | `POST /api/cases/{{id}}/second-opinion` | Phân loại **độc lập**, không thấy mã của engine | `agree` hoặc `disagree`; bất đồng thì chuyển người xem, **không ghi đè engine** |
-| `ask` (Hỏi TrueNet) | `POST /api/merchants/{{mid}}/ask` | Trả lời câu hỏi / soạn bản tin tiền của **một cửa hàng**, trên bảng sự thật engine đã tính (mục 11) | Chỉ hiển thị khi `verify_ask()` đạt cả 7 kiểm tra; không thì hiện câu trả lời tất định |
+| `ask` (Hỏi TrueNet) | `POST /api/merchants/{{mid}}/ask` | Trả lời câu hỏi / soạn bản tin tiền của **một cửa hàng**, trên bảng sự thật engine đã tính (mục 11) | Chỉ hiển thị khi `verify_ask()` đạt cả 8 kiểm tra; không thì hiện câu trả lời tất định |
 
 AI **không**:
 - tính tiền;
