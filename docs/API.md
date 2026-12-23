@@ -25,7 +25,7 @@
 | GET | `/api/cases/{oid}` | nhân sự cửa hàng; disputes (chỉ CHARGEBACK) | — | toàn bộ hồ sơ: net, ngày, `facts`, `evidence`, `pack` (bản ghi gốc, PII đã che), `proposal`, `audit` |
 | POST | `/api/cases/{oid}/ai` | nhân sự cửa hàng | `{"mode":"explain\|draft\|inject"}` | `status (verified\|blocked\|llm_unavailable), provider, checks[8], guard_flags, shown` |
 | POST | `/api/cases/{oid}/second-opinion` | nhân sự cửa hàng | — | AI phân loại độc lập (cần API key): `agree` / `disagree` / `invalid` / `unavailable`; không bao giờ ghi đè engine |
-| POST | `/api/merchants/{mid}/ask` | nhân sự **của chính cửa hàng** (RM, admin, disputes: 403) | `{"question":""}` (≤ 500 ký tự; rỗng = bản tin) | `status (verified\|blocked\|llm_unavailable), provider, intent, checks[8], guard_flags, ai_disclosure, shown.answer, receipt` (phiếu minh bạch: `provider`, đúng khối dữ liệu đã gửi, `sha256`) |
+| POST | `/api/merchants/{mid}/ask` | nhân sự **của chính cửa hàng** (RM, admin, disputes: 403) | `{"question":""}` (≤ 500 ký tự; rỗng = bản tin) | `status (verified\|blocked\|llm_unavailable), provider, intent, checks[8], guard_flags, ai_disclosure, shown.answer, blocks, receipt` (phiếu minh bạch: `provider`, đúng khối dữ liệu đã gửi, `sha256`). `blocks`: khối số liệu cho giao diện vẽ thẻ (`bar, stats, orders, days, fees, channels, refuse, open_order, open_list`), lấy thẳng từ engine, không qua AI |
 | GET | `/api/ai/stats` | admin, chủ, kế toán trưởng | — | số lần gọi AI, số được kiểm chứng, số bị chặn |
 | GET | `/api/merchants/{mid}/proposals` | nhân sự cửa hàng | — | danh sách đề xuất |
 | POST | `/api/proposals/{pid}/prepare` | người lập thuộc đội phụ trách, kế toán trưởng hoặc chủ | `{"note":"", "use_ai_draft":bool}` | đề xuất ở trạng thái `prepared` |

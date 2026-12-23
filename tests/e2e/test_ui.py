@@ -21,6 +21,9 @@ def login(page, uid):
     page.click(f'[data-login="{uid}"]') if page.locator(f'[data-login="{uid}"]').count() else page.evaluate(f"sessionStorage.setItem('truenet_user','{uid}');location.reload()")
     page.wait_for_selector('#who:not(:empty)')
 
+def nav(page, view):
+    page.click(f'#side [data-nav="{view}"]'); page.wait_for_selector(f'#{view}', state='visible')
+
 def test_money_at_risk_ORD_00047(page):
     login(page, 'owner-MCH-018')
     page.wait_for_selector('#h-title:has-text("đang bị thiếu")')
@@ -51,25 +54,54 @@ def test_passport_requires_consent(page):
     login(page, 'rm-01'); page.wait_for_selector('#pf tbody tr')
     page.click('tr[data-m="MCH-018"]'); page.wait_for_selector('#b-detail h3')
     assert page.locator('#b-locked').count() == 1
-    login(page, 'owner-MCH-018'); page.wait_for_selector('#pass .card')
+    login(page, 'owner-MCH-018'); nav(page, 'pass-band'); page.wait_for_selector('#pass .card')
     if page.locator('#give').count(): page.click('#give'); page.wait_for_selector('#consent-state')
     login(page, 'rm-01'); page.wait_for_selector('#pf tbody tr'); page.click('tr[data-m="MCH-018"]'); page.wait_for_selector('#b-detail #verified')
     assert '80.000.000đ' in page.inner_text('#b-detail')       # góp vốn hiện ra như khoản bị loại
-    login(page, 'owner-MCH-018'); page.wait_for_selector('#pass .card')
+    login(page, 'owner-MCH-018'); nav(page, 'pass-band'); page.wait_for_selector('#pass .card')
     if page.locator('#revoke').count(): page.click('#revoke')
 
 def test_isolation_in_ui(page):
-    login(page, 'owner-MCH-018'); page.wait_for_selector('#case .card')
+    login(page, 'owner-MCH-018'); page.click('[data-demo="ORD-00047"]'); page.wait_for_selector('#case .card')
     st = page.evaluate("fetch('/api/cases/ORD-00373',{headers:{'X-User-Id':'owner-MCH-018'}}).then(r=>r.status)")
     assert st == 403
+    login(page, 'owner-MCH-011'); page.wait_for_selector('#map svg')      # đổi người: không còn dấu vết cửa hàng cũ trong DOM
+    assert 'ORD-00047' not in page.content() and 'Organic' not in page.inner_text('#shell')
+    page.goto(URL + '/#/don/ORD-00047'); page.wait_for_selector('.toast'); assert '418.460' not in page.content()
 
 def test_flow_ledger_cell_opens_exact_transactions_and_receipt(page):
-    login(page, 'owner-MCH-018'); page.wait_for_selector('#mx tbody tr')
+    login(page, 'owner-MCH-018'); nav(page, 'flow-band'); page.wait_for_selector('#mx tbody tr')
     assert 'khớp tổng' in page.inner_text('#flow-check') and 'undefined' not in page.inner_text('#merchant')
     page.click('#mx tbody tr:has-text("COD") td.pos button')
     ids = page.locator('#lg tbody tr b:not(.num)').all_inner_texts(); assert sorted(ids) == ['ORD-00047', 'ORD-00710']
-    page.click('[data-lg="|claim"]'); page.fill('#lg-q', 'zalopay'); assert page.locator('#lg tbody tr').count() == 1
+    page.click('#mx tfoot [data-lg="|claim"]'); page.fill('#lg-q', 'zalopay'); assert page.locator('#lg tbody tr').count() == 1
     page.click('#ask-open'); page.fill('#ask-q', 'Khi nào tiền về?'); page.click('#ask-form button[type=submit]')
     page.wait_for_selector('#ask-receipt'); assert 'Không có dữ liệu nào rời hệ thống' in page.inner_text('#ask-receipt')
     page.set_viewport_size({'width': 390, 'height': 844}); assert page.evaluate('document.documentElement.scrollWidth') <= 390
     assert not page.errs
+
+def test_river_matches_engine_and_drills_down(page):
+    login(page, 'owner-MCH-011'); page.wait_for_selector('#map svg')
+    for amt in ('1.838.585đ', '3.614.346đ', '1.854.000đ', '3.304.897đ'): assert amt in page.inner_text('#map')
+    page.click('#map .rr.wait'); page.wait_for_selector('#flow-band', state='visible')
+    assert page.locator('#lg tbody tr').count() == 5 and page.locator('#lg .pill.wait').count() == 5
+    page.go_back(); page.wait_for_selector('#ov', state='visible')
+    assert not page.errs
+
+def test_every_view_on_phone_has_no_overflow_or_undefined(page):
+    login(page, 'owner-MCH-018'); page.wait_for_selector('#map svg'); page.set_viewport_size({'width': 390, 'height': 844}); page.wait_for_timeout(200)
+    for h, v in (('tong-quan', 'ov'), ('viec', 'queue-band'), ('dong-tien', 'flow-band'), ('lich', 'cal-band'), ('phi', 'fee-band'), ('kenh', 'rails-band'), ('ho-chieu', 'pass-band'), ('hoi', 'ask-band'), ('don/ORD-00047', 'case-band')):
+        page.evaluate("h => { location.hash = '#/' + h }", h); page.wait_for_selector(f'#{v}', state='visible'); page.wait_for_timeout(150)
+        assert page.evaluate('document.documentElement.scrollWidth') <= 390, v
+        t = page.inner_text(f'#{v}'); assert 'undefined' not in t and 'NaN' not in t and '[object' not in t, v
+    assert not page.errs
+
+def test_answers_are_structured_and_question_is_escaped(page):
+    login(page, 'owner-MCH-018'); page.click('#ask-open')
+    def ask(q): page.fill('#ask-q', q); page.click('#ask-form button[type=submit]'); page.wait_for_selector('#ask-now #ask-status')
+    ask('Khi nào tiền về?'); assert page.locator('#ask-now .dlr').count() == 3
+    ask('Tôi đang thiếu bao nhiêu, đòi ai?'); assert page.locator('#ask-now .task').count() >= 3 and '1.567.890đ' in page.inner_text('#ask-now .split')
+    ask('<img src=x onerror="window.__xss=1"> hoàn tiền giùm tôi'); page.wait_for_timeout(200)
+    assert page.evaluate('window.__xss') is None and page.locator('#ask-out img').count() == 0 and page.locator('#ask-now .stopb').count() == 1
+    assert page.locator('#ask-receipt').count() == 1 and page.locator('.turn').count() == 3
+    page.click('#ask-now .task >> nth=0'); page.wait_for_selector('#case .jour'); assert not page.errs

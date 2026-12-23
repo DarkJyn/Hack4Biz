@@ -3,118 +3,123 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TrueNet bảo toàn doanh thu</title>
+<meta name="theme-color" content="#f0f4f1">
+<title>TrueNet · Mỗi đồng có địa chỉ</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2312211a'/%3E%3Cpath d='M6 9c9 0 7 7 15 7M6 16h15M6 23c9 0 7-7 15-7' fill='none' stroke='%235fe0a0' stroke-width='2.600' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='16' r='3.200' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/manrope-lat.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><i aria-hidden="true"></i>TrueNet</div>
-  <span id="store" class="store"></span>
-  <button id="ask-open" class="ghost" hidden aria-controls="ask-drawer" aria-expanded="false"></button>
-  <span id="who" class="who"></span>
-  <button id="logout" class="ghost" hidden>Đổi người dùng</button>
-</header>
-
-<div class="shell">
-<nav id="side" class="side" hidden aria-label="Mục"></nav>
-
-<div class="content">
-<section id="login" class="band" hidden>
-  <h1 class="lt">Chọn người dùng</h1>
-  <p class="sub">Đăng nhập giả lập. Quyền được kiểm ở máy chủ.</p>
-  <div id="personas" class="pgrid"></div>
-  <div class="row" style="margin-top:16px"><select id="other" aria-label="Cửa hàng khác"></select><select id="otherRole" aria-label="Vai trò"><option value="owner">Chủ cửa hàng</option><option value="chief">Kế toán trưởng</option><option value="acct">Kế toán</option><option value="ops">Vận hành</option></select><button id="otherGo">Đăng nhập</button></div>
+<section id="login" class="login" hidden>
+  <div class="lg-l">
+    <div class="brand"><span class="brand-mark"></span>TrueNet</div>
+    <h1>Mỗi đồng có địa chỉ</h1>
+    <p class="lead">Chọn một người để vào. Đây là đăng nhập giả lập, quyền được kiểm ở máy chủ.</p>
+    <div id="personas" class="shops"></div>
+    <details class="fold"><summary>Cửa hàng khác</summary><div class="fold-b row"><select id="other" aria-label="Cửa hàng khác"></select><select id="otherRole" aria-label="Vai trò"><option value="owner">Chủ cửa hàng</option><option value="chief">Kế toán trưởng</option><option value="acct">Kế toán</option><option value="ops">Vận hành</option></select><button id="otherGo" class="pri">Vào</button></div></details>
+  </div>
+  <figure class="lg-r"><img src="/static/img/pho-co.jpg" width="1500" height="1125" alt="Dãy cửa hàng nhỏ có mái hiên xanh ở phố cổ Hà Nội"><figcaption>Cửa hàng ở phố cổ Hà Nội. Ảnh: Arabsalam, <a href="https://commons.wikimedia.org/wiki/File:Shops_in_Old_Quarter_Hanoi.JPG" target="_blank" rel="noopener">CC BY 3.0</a>, Wikimedia Commons</figcaption></figure>
 </section>
 
+<div class="shell" id="shell" hidden>
+<aside class="side" id="sidebar">
+  <div class="brand"><span class="brand-mark"></span>TrueNet<button class="icon only-m" id="side-close" aria-label="Đóng danh mục"></button></div>
+  <div id="store" class="store"></div>
+  <nav id="side" aria-label="Mục chính"></nav>
+  <button id="ask-open" class="askbtn" hidden></button>
+  <div class="me"><span class="ava" id="ava" aria-hidden="true"></span><span id="who" class="who"></span><button id="logout" class="icon" aria-label="Đổi người dùng" title="Đổi người dùng"></button></div>
+</aside>
+
+<div class="content" id="content">
 <main id="merchant" hidden>
-  <section class="band" id="ov">
-    <div class="eyebrow"><span id="h-store"></span> · chốt <span id="asof"></span></div>
-    <h1 id="h-title"></h1>
-    <p class="sub" id="h-sub"></p>
-    <div class="kpis" id="kpis"></div>
-    <div class="demo"><span class="lab">Tình huống demo</span><div class="chips" id="demos"></div></div>
+  <section class="view" id="ov">
+    <header class="vh">
+      <div><h1 id="h-title"></h1><p class="sub" id="h-sub"></p></div>
+      <form class="quick" id="quick"><input id="quick-q" maxlength="500" placeholder="Hỏi về tiền của bạn" aria-label="Hỏi nhanh TrueNet"><button class="icon pri" aria-label="Gửi câu hỏi"></button></form>
+    </header>
+    <div class="card river-card">
+      <div class="ch"><h2>Mỗi đồng khách trả đi đâu</h2><span id="map-check" class="badge"></span></div>
+      <div class="river" id="map"></div>
+    </div>
+    <div class="trio" id="trio"></div>
+    <div class="demo"><span class="lab">Tình huống của đề bài</span><div class="chips" id="demos"></div></div>
   </section>
 
-  <section class="band" id="map-band">
-    <div class="head"><div><h2>Dòng tiền <span class="tip" tabindex="0" data-tip="Mỗi đồng có địa chỉ: từ tiền khách trả tới tiền trên sao kê. Hai phép kiểm tổng bằng code phải ra 0đ. Bấm một dòng có mũi tên để xem đúng các đơn tạo nên số đó."></span></h2><p>Mỗi đồng có địa chỉ, kiểm tổng bằng code</p></div><span id="map-check" class="badge"></span></div>
-    <p class="msum" id="map-sum"></p>
-    <div class="map" id="map"></div>
-  </section>
-
-  <section class="band" id="flow-band">
-    <div class="head"><div><h2>Sổ dòng tiền <span class="tip" tabindex="0" data-tip="Mỗi đơn đúng một dòng, xếp theo kênh. Tổng bảng bằng đúng số ở mục Dòng tiền. Phí ròng = phí, hoa hồng, khấu trừ theo hợp đồng, sau khi bù trợ giá sàn (có thể âm). Bấm một ô số để xem các giao dịch tạo nên nó."></span></h2><p>Mọi kênh trong một bảng · bấm một ô để xem đúng các giao dịch</p></div><span id="flow-check" class="badge"></span></div>
+  <section class="view" id="flow-band" hidden>
+    <header class="vh"><div><h1>Dòng tiền</h1><p class="sub">Bấm một ô để xem đúng các giao dịch tạo nên số đó</p></div><span id="flow-check" class="badge"></span></header>
     <div class="card flush"><div class="scroll"><table class="mx" id="mx"></table></div></div>
-    <div class="card flush" style="margin-top:12px" id="lg-card">
-      <div class="lgh"><div class="filters" id="lg-f"></div><div class="row lgt"><input id="lg-q" type="search" placeholder="Tìm mã đơn, kênh, trạng thái…" aria-label="Tìm trong sổ dòng tiền"><button id="lg-csv">Tải CSV</button></div></div>
-      <div class="scroll"><table class="stack" id="lg"><thead><tr><th>Ngày</th><th>Đơn / bút toán</th><th>Kênh</th><th class="r">Khách trả</th><th class="r">Phí ròng</th><th class="r">Đáng nhận</th><th class="r">Đã về</th><th>Tiền đang ở đâu</th></tr></thead><tbody></tbody></table></div>
+    <div class="card flush" id="lg-card">
+      <div class="lgh"><div class="seg" id="lg-f"></div><div class="lgt"><label class="find"><input id="lg-q" type="search" placeholder="Tìm đơn, kênh" aria-label="Tìm trong sổ dòng tiền"></label><button id="lg-csv"></button></div></div>
+      <div class="scroll"><table class="stack" id="lg"><thead><tr><th>Đơn</th><th>Kênh</th><th class="r">Khách trả</th><th class="r">Phí ròng</th><th class="r">Đáng nhận</th><th class="r">Đã về</th><th>Tiền đang ở đâu</th></tr></thead><tbody></tbody></table></div>
       <div class="lgm" id="lg-more"></div>
     </div>
+    <div class="card" id="map-band"><div class="ch"><h2>Từ đơn hàng tới sao kê ngân hàng</h2><span id="tie-check" class="badge"></span></div><div id="tie"></div></div>
   </section>
 
-  <section class="band" id="cal-band">
-    <div class="head"><div><h2>Lịch tiền về <span class="tip" tabindex="0" data-tip="Khoản còn trong hạn xếp theo ngày phải về. Chưa tới mốc kiểm tra lại thì không đòi, không ghi mất."></span></h2><p>Đang về không phải là mất</p></div></div>
+  <section class="view" id="cal-band" hidden>
+    <header class="vh"><div><h1>Lịch tiền về</h1><p class="sub">Đang về không phải là mất</p></div></header>
     <div class="cal" id="cal"></div>
   </section>
 
-  <section class="band" id="queue-band">
-    <div class="head"><div><h2>Việc cần làm</h2><p>Tiền của khách xếp trước · bấm một dòng để mở hồ sơ</p></div><div class="filters" id="filters"></div></div>
-    <div class="card flush"><div class="scroll"><table class="stack" id="queue"><thead><tr><th>Ưu tiên</th><th>Đơn</th><th>Nguyên nhân</th><th class="r">Lệch</th><th>Đội nhận</th><th>Trạng thái</th></tr></thead><tbody></tbody></table></div></div>
+  <section class="view" id="queue-band" hidden>
+    <header class="vh"><div><h1>Việc cần làm</h1><p class="sub" id="q-sub"></p></div></header>
+    <div class="lanes" id="filters"></div>
+    <div class="card flush"><div id="queue" class="tasks"></div></div>
   </section>
 
-  <section class="band" id="case-band">
-    <div class="head"><div><h2 id="c-title">Hồ sơ đơn</h2><p id="c-sub"></p></div></div>
-    <div class="case" id="case"></div>
+  <section class="view" id="case-band" hidden>
+    <header class="vh casehead"><button class="icon" id="c-back" aria-label="Quay lại"></button><div><h1 id="c-title">Hồ sơ đơn</h1><p class="sub" id="c-sub"></p></div></header>
+    <div id="case"></div>
   </section>
 
-  <section class="band" id="fee-band">
-    <div class="head"><div><h2>Phí đã trả <span class="tip" tabindex="0" data-tip="Mọi khoản bị trừ trên dòng quyết toán và phí tài khoản trên sao kê, theo tháng nhà cung cấp trừ tiền; so với số tính theo hợp đồng của đúng đơn đó."></span></h2><p>Theo tháng, so với hợp đồng, có bằng chứng từng dòng</p></div><span id="fee-check" class="badge"></span></div>
+  <section class="view" id="fee-band" hidden>
+    <header class="vh"><div><h1>Phí đã trả</h1><p class="sub" id="fee-sub"></p></div><span id="fee-check" class="badge"></span></header>
     <div class="fees" id="fees"></div>
     <div id="fee-ev" aria-live="polite"></div>
   </section>
 
-  <section class="band" id="rails-band">
-    <div class="head"><div><h2>Kênh thu tiền <span class="tip" tabindex="0" data-tip="Phí hiệu dụng tính từ dòng quyết toán thực tế. Phương án VPBank xếp hạng trung thực; phí không có nguồn công khai ghi là giả định."></span></h2><p>Giữ, đổi hay thêm kênh</p></div></div>
-    <div class="card flush"><div class="rails" id="rails"></div></div>
+  <section class="view" id="rails-band" hidden>
+    <header class="vh"><div><h1>Kênh thu tiền</h1><p class="sub" id="rails-sub"></p></div></header>
+    <div class="rails" id="rails"></div>
   </section>
 
-  <section class="band" id="pass-band">
-    <div class="head"><div><h2>Hộ chiếu doanh thu <span class="tip" tabindex="0" data-tip="Chỉ tiền bán hàng đã khớp đơn, payout và sao kê mới được tính. Góp vốn, lãi và đơn còn tranh chấp bị loại. VPBank chỉ thấy khi chủ cửa hàng đồng ý."></span></h2><p>Tiền vào tài khoản chưa chắc là doanh thu</p></div></div>
+  <section class="view" id="pass-band" hidden>
+    <header class="vh"><div><h1>Hộ chiếu doanh thu</h1><p class="sub">Tiền vào tài khoản chưa chắc là doanh thu</p></div></header>
     <div class="pass" id="pass"></div>
+  </section>
+
+  <section class="view askv" id="ask-band" hidden aria-labelledby="ask-h">
+    <header class="vh"><div><h1 id="ask-h">Hỏi TrueNet</h1><p class="sub">AI viết lời, engine giữ số. Không tự hoàn tiền, không tự gửi khiếu nại.</p></div><button id="ask-new" hidden>Cuộc trò chuyện mới</button></header>
+    <div id="ask-out" class="thread" aria-live="polite"></div>
+    <div class="dock"><div class="chips" id="ask-presets"></div>
+    <form class="composer" id="ask-form"><input id="ask-q" maxlength="500" autocomplete="off" placeholder="Ví dụ: tháng trước mất bao nhiêu phí sàn?" aria-label="Câu hỏi cho TrueNet"><button class="icon pri" type="submit" aria-label="Gửi câu hỏi"></button></form></div>
   </section>
 </main>
 
 <main id="bank" hidden>
-  <section class="band">
-    <div class="head"><div><h2 id="b-title">Danh mục cửa hàng</h2><p id="b-sub">Chỉ số tổng hợp · không có dữ liệu người mua</p></div></div>
-    <div class="kpis" id="b-kpis"></div>
-    <div class="card flush" style="margin-top:16px"><div class="scroll"><table class="stack" id="pf"><thead><tr><th>Cửa hàng</th><th>Loại</th><th>Ngân hàng</th><th class="r">Ngoại lệ</th><th class="r">Đang thiếu</th><th class="r">Tiền khách</th><th class="r">COD trễ</th><th>AML</th><th>Đồng ý</th><th>Cơ hội cho VPBank</th></tr></thead><tbody></tbody></table></div></div>
-    <div id="b-detail" style="margin-top:16px"></div>
+  <section class="view">
+    <header class="vh"><div><h1 id="b-title">Danh mục cửa hàng</h1><p class="sub">Chỉ số tổng hợp, không có mã đơn hay dữ liệu người mua</p></div></header>
+    <div class="figs card" id="b-kpis"></div>
+    <div id="b-detail"></div>
+    <div class="card flush"><div class="scroll"><table class="stack" id="pf"><thead><tr><th>Cửa hàng</th><th>Ngân hàng</th><th class="r">Đang thiếu</th><th class="r">Tiền khách</th><th class="r">Ngoại lệ</th><th>Hộ chiếu</th><th>Cơ hội cho VPBank</th></tr></thead><tbody></tbody></table></div></div>
   </section>
 </main>
 
 <main id="disputes" hidden>
-  <section class="band"><div class="head"><div><h2>Tranh chấp thẻ chờ VPBank</h2><p>Chỉ mở khi cửa hàng đã duyệt đủ cấp</p></div></div>
+  <section class="view"><header class="vh"><div><h1>Tranh chấp thẻ</h1><p class="sub">Chỉ mở khi cửa hàng đã duyệt đủ cấp</p></div></header>
   <div class="card flush"><div class="scroll"><table class="stack" id="dp"><thead><tr><th>Đơn</th><th>Cửa hàng</th><th class="r">Số tiền</th><th>Trạng thái</th><th>Người lập / duyệt</th><th></th></tr></thead><tbody></tbody></table></div></div>
-  <div id="dp-case" style="margin-top:16px"></div></section>
+  <div id="dp-case"></div></section>
 </main>
 
 <main id="admin" hidden>
-  <section class="band"><div class="head"><div><h2>Vận hành nền tảng</h2><p>Pipeline và hộp thư đối tác giả lập</p></div><button class="pri" id="rerun">Chạy lại pipeline</button></div>
-  <div id="runinfo" class="card"></div><h3 style="margin:20px 0 10px">Hộp thư đối tác</h3><div id="inbox"></div></section>
+  <section class="view"><header class="vh"><div><h1>Vận hành nền tảng</h1><p class="sub">Pipeline và hộp thư đối tác giả lập</p></div><button class="pri" id="rerun">Chạy lại pipeline</button></header>
+  <div id="runinfo" class="card"></div><h2 class="h2s">Hộp thư đối tác</h2><div id="inbox"></div></section>
 </main>
-
-<footer>Số tiền và ngày do engine tính theo hợp đồng và Phụ lục A · AI chỉ giải thích, mọi câu trả lời qua kiểm chứng · TrueNet không tự hoàn tiền, gửi khiếu nại hay ghi sổ</footer>
 </div>
+<nav class="tabbar" id="tabbar" hidden aria-label="Điều hướng nhanh"></nav>
 </div>
-
-<div class="scrim" id="ask-scrim" hidden></div>
-<aside id="ask-drawer" class="drawer" hidden role="dialog" aria-modal="true" aria-labelledby="ask-h">
-  <div class="dh"><h2 id="ask-h">Hỏi TrueNet</h2><button class="icon" id="ask-close" aria-label="Đóng"></button></div>
-  <p class="sub">Chỉ dùng số liệu của cửa hàng này · mọi số và mã đơn được kiểm chứng · không tự thực thi</p>
-  <div class="chips" id="ask-presets"></div>
-  <form class="ask" id="ask-form"><input id="ask-q" maxlength="500" placeholder="Ví dụ: tháng trước mất bao nhiêu phí sàn?" aria-label="Câu hỏi cho TrueNet"><button class="pri" type="submit">Hỏi</button></form>
-  <div id="ask-out" aria-live="polite"></div>
-</aside>
+<div id="tip" class="tipbox" role="tooltip" hidden></div>
+<script src="/static/art.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

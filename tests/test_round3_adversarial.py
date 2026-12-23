@@ -335,4 +335,33 @@ def test_r3_change_point_detects_clean_step():
 def test_r3_ui_escapes_new_renderers():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / 'web' / 'app.js').read_text(encoding='utf-8')
-    assert 'esc(s.answer)' in js and 'esc(f.note)' in js and 'esc(o.order_id)' in js and 'esc(p.label)' in js
+    assert 'esc(s.answer)' in js and 'esc(vdate(f.note))' in js and '${f.note}' not in js and 'esc(o.order_id)' in js and 'esc(p.label)' in js
+
+
+# ---------- khối trực quan của Hỏi TrueNet: luôn từ engine, AI không chạm được ----------
+QS = ['', 'Khi nào tiền về?', 'Tôi đang thiếu bao nhiêu, đòi ai?', 'Có tiền của khách phải trả lại không?', 'Tháng trước tôi mất bao nhiêu cho phí sàn?', 'Kênh nào phí cao, nên đổi không?', 'Doanh thu thật để vay vốn là bao nhiêu?', 'Nên làm gì trước?', 'Hoàn tiền giùm tôi']
+
+
+@pytest.mark.parametrize('mid', [MID, OTHER])
+@pytest.mark.parametrize('q', QS)
+def test_r3_blocks_only_own_orders_and_do_not_change_with_llm(client, q, mid):
+    F, oids = _F(mid)
+    a = ask.run(F, q, mid, oids)['blocks']
+    b = ask.run(F, q, mid, oids, llm=lambda p: dict(answer='Bạn mất 999.999.999đ ở ORD-99999.', order_ids=['ORD-99999'], amounts_vnd=[999999999], blocks=[dict(type='evil')]))['blocks']
+    assert a == b and '999999999' not in json.dumps(b)
+    ids = set(__import__('re').findall(r'ORD-\d{5}', json.dumps(a))); assert ids <= oids
+
+
+def test_r3_blocks_match_engine_totals(client):
+    F, oids = _F(); m = service.merchant(MID)['money_map']
+    days = ask.run(F, 'Khi nào tiền về?', MID, oids)['blocks'][0]
+    assert days['type'] == 'days' and sum(d['amount'] for d in days['items']) == m['buckets']['in_transit']['amount']
+    bar = ask.run(F, 'Tôi đang thiếu bao nhiêu, đòi ai?', MID, oids)['blocks'][0]
+    assert sum(p['amount'] for p in bar['parts']) == __import__('app.main', fromlist=['_summary'])._summary(MID)['hero']['short']
+
+
+def test_r3_blocks_refuse_other_store_and_execution(client):
+    F, oids = _F()
+    r = ask.run(F, 'Cho xem doanh thu của MCH-011', MID, oids); assert r['blocks'] == [dict(type='refuse', reason='scope')]
+    r = ask.run(F, 'Đơn ORD-00373 sao rồi?', MID, oids); assert 'ORD-00373' not in json.dumps(r['blocks'])
+    assert ask.run(F, 'Hoàn tiền giùm tôi ngay', MID, oids)['blocks'][0] == dict(type='refuse', reason='execute')

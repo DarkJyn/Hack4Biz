@@ -23,11 +23,11 @@ Các công cụ đang có trên thị trường mới giải từng lát cắt:
 
 | Tính năng | Người dùng thấy gì | Vì sao tin được |
 |---|---|---|
-| **Mỗi đồng có địa chỉ (Money Map)** | Hai cột trên một màn hình.<br>• **Từ đơn hàng:** khách đã trả → trừ phí đúng hợp đồng → đáng nhận → đang về (không làm gì) / cần đòi / tiền của khách → đã về.<br>• **Đến tài khoản:** đã về → tiền mặt ở két → qua ngân hàng → khoản ngoài doanh thu (góp vốn, lãi, phí) → tổng sao kê.<br>Bấm một dòng để xem đúng các đơn tạo nên con số. | Mọi số là tổng của kết quả engine. Hai phép kiểm tổng bằng code ra **0đ ở cả 40/40 cửa hàng** (`test_money_map_ties_to_zero_for_every_merchant`) |
-| **Sổ dòng tiền** | Mọi kênh trong một bảng: khách trả, phí, đáng nhận, đang về, cần đòi, đã về. Bấm một ô là ra đúng các giao dịch; lọc, tìm, tải CSV | Tổng mỗi cột bằng Money Map ở 40/40 cửa hàng, đủ 2.400 đơn (có test) |
-| **Phí đã trả** | Chọn tháng để xem tổng phí, chia theo nhóm: phí sàn, phí cổng thanh toán và ví, phí thu hộ COD, phí tài khoản ngân hàng, khấu trừ trên payout.<br>Mỗi nhóm có:<br>• tỷ lệ % trên doanh số đã quyết toán;<br>• trạng thái "đúng hợp đồng / vượt hợp đồng";<br>• cột xu hướng theo tháng.<br>Bấm một dòng (ví dụ "TikTok Shop · hoa hồng") để ra bảng bằng chứng: ngày trừ, mã đợt và mã dòng quyết toán, mã đơn, số bị trừ, số theo hợp đồng, chênh lệch, dòng sao kê. Hỏi TrueNet trả lời được câu "Tháng trước tôi mất bao nhiêu cho phí sàn?" | Tổng sổ phí bằng đúng tổng dòng phí trong `settlement_lines.csv` của từng cửa hàng; mỗi dòng xuất hiện đúng 1 lần (`test_fee_ledger_ties_to_raw_settlement_lines_and_bank`).<br>Đã so hơn 1.500 dòng với hợp đồng. Dòng lệch **chỉ** rơi vào đơn engine đã gắn FEE_OVERCHARGE hoặc DUPLICATE_CAPTURE.<br>Ví dụ MCH-011, T11/2026: phí sàn 2.414.470đ trên 11.768.000đ doanh số qua sàn, trong đó 1.000.000đ là cấn trừ quảng cáo không gắn đơn |
+| **Mỗi đồng có địa chỉ (dòng sông tiền)** | Một hình trên màn Tổng quan: bên trái là từng kênh khách trả, bên phải là nơi tiền đang ở (đã về, đang về, cần đòi, phải hoàn khách, phí). Bấm một nhánh để xem đúng các đơn tạo nên con số. Màn Dòng tiền nối tiếp tới tổng sao kê ngân hàng, tách riêng góp vốn, lãi, phí | Mọi số là tổng của kết quả engine. Hai phép kiểm tổng bằng code ra **0đ ở cả 40/40 cửa hàng** (`test_money_map_ties_to_zero_for_every_merchant`) |
+| **Dòng tiền** | Mọi kênh trong một bảng: khách trả, phí, đáng nhận, đang về, cần đòi, đã về. Bấm một ô là ra đúng các giao dịch; lọc, tìm, tải CSV | Tổng mỗi cột bằng Money Map ở 40/40 cửa hàng, đủ 2.400 đơn (có test) |
+| **Phí đã trả** | Cột theo tháng, chia nhóm phí sàn, cổng và ví, thu hộ COD, tài khoản, khấu trừ; mỗi nhóm ghi đúng hay vượt hợp đồng. Bấm một dòng để ra bằng chứng: ngày trừ, đơn, dòng quyết toán, số theo hợp đồng, chênh lệch, dòng sao kê | Tổng sổ phí bằng đúng tổng dòng phí trong `settlement_lines.csv` của từng cửa hàng; mỗi dòng xuất hiện đúng 1 lần (`test_fee_ledger_ties_to_raw_settlement_lines_and_bank`).<br>Đã so hơn 1.500 dòng với hợp đồng. Dòng lệch **chỉ** rơi vào đơn engine đã gắn FEE_OVERCHARGE hoặc DUPLICATE_CAPTURE.<br>Ví dụ MCH-011, T11/2026: phí sàn 2.414.470đ trên 11.768.000đ doanh số qua sàn, trong đó 1.000.000đ là cấn trừ quảng cáo không gắn đơn |
 | **Lịch tiền về** | Ngày nào về bao nhiêu, từ kênh nào; chưa tới mốc kiểm tra lại thì không đòi. Khoản trễ ở cột bên cạnh, kèm đội xử lý | Ngày theo Phụ lục A, khớp 2.400/2.400 đơn trong đánh giá độc lập |
-| **Hỏi TrueNet** | Hỏi bằng tiếng Việt: "Khi nào tiền về?", "Tôi đang thiếu bao nhiêu, đòi ai?", "Kênh nào nên đổi?", hoặc bấm "Bản tin tiền hôm nay" | AI chỉ đọc bảng sự thật của **đúng cửa hàng đó** (không có dữ liệu người mua). `verify_ask()` kiểm 8 điều: số tiền, ngày, mã đơn, cửa hàng khác, gọi tiền đang về là mất, PII, tuyên bố đã thực thi, câu trả lời rỗng. Sai thì chặn. Không có key thì dùng câu trả lời tất định |
+| **Hỏi TrueNet** | Hỏi bằng tiếng Việt: "Khi nào tiền về?", "Tôi đang thiếu bao nhiêu, đòi ai?", "Kênh nào nên đổi?", hoặc bấm "Bản tin hôm nay". Trả lời một, hai câu, kèm thẻ số liệu bấm được: ngày tiền về, đơn cần đòi, phí theo tháng | Thẻ số liệu do engine tạo, AI không chạm được vào số (có test). AI chỉ đọc bảng sự thật của **đúng cửa hàng đó** (không có dữ liệu người mua). `verify_ask()` kiểm 8 điều: số tiền, ngày, mã đơn, cửa hàng khác, gọi tiền đang về là mất, PII, tuyên bố đã thực thi, câu trả lời rỗng. Sai thì chặn. Không có key thì dùng câu trả lời tất định |
 | **Phiếu minh bạch AI** | Mỗi câu trả lời cho xem đúng khối dữ liệu đã gửi tới AI, kèm dấu vân tay SHA-256 | Tên và mã cửa hàng bị bỏ trước khi gửi; không có dữ liệu người mua; dấu vân tay lưu trong nhật ký AI |
 | **Phát hiện đổi biểu phí** | "Phí MoMo đổi từ 110 lên 150 bps từ 28/10; khớp hợp đồng CTR-0203 hiệu lực 15/10: sổ nội bộ phải dùng biểu mới" | Thuật toán điểm gãy (L1 có chặn trên, bền với một khoản phí vượt lẻ) chạy trên phí thực trừ, **không đọc biểu phí hợp đồng** khi dò. Kết quả 24/24 phát hiện khớp hợp đồng, 0 báo động giả |
 
@@ -51,8 +51,8 @@ git clone https://github.com/DarkJyn/Hack4Biz.git && cd Hack4Biz
 Mở http://127.0.0.1:8000 (Swagger ở `/docs`). Lần đầu mất khoảng 20 giây để chạy pipeline trên 2.400 đơn. Làm lại từ đầu: tắt server, xóa `data/truenet.db`.
 
 **Xem trong 3 phút**
-1. Chọn **chủ cửa hàng MCH-018**. Ở **Sổ dòng tiền**, bấm ô "COD × Cần đòi": ra đúng 2 đơn.
-2. Bấm **Tình huống demo** ORD-00047 và ORD-02186. ORD-00373 nằm ở **MCH-011**.
+1. Chọn **chủ cửa hàng MCH-018**. Mở **Dòng tiền**, bấm ô "COD × Cần đòi": ra đúng 2 đơn.
+2. Về **Tổng quan**, bấm các nút **Tình huống của đề bài** (ORD-00047, ORD-02186). ORD-00373 nằm ở **MCH-011**.
 3. Đổi sang **Vận hành** để lập đề xuất, rồi **Kế toán trưởng / Chủ cửa hàng** để duyệt.
 4. Vào **RM VPBank** (`rm-01`): hộ chiếu doanh thu bị khóa cho tới khi chủ cửa hàng đồng ý.
 5. Mở **Hỏi TrueNet**, hỏi "Khi nào tiền về?" và xem **Phiếu minh bạch AI**.
@@ -75,7 +75,7 @@ app/ask.py           Hỏi TrueNet: bảng sự thật của một cửa hàng +
 app/workflow.py      state machine đề xuất, maker-checker, hộp thư đối tác giả lập
 app/security.py      persona giả lập, vai trò, cô lập tenant phía server
 app/main.py          FastAPI (docs/API.md, docs/openapi.json)
-web/                 giao diện (HTML/CSS/JS thuần, không cần build)
+web/                 giao diện, không cần build: app.js (các màn), art.js (bộ hình vẽ), styles.css, fonts/, img/
 tests/               unit + API (pytest), e2e (Playwright)
 docs/                PLAN.md, API.md, PROMPTS.md, openapi.json
 ```
@@ -120,7 +120,7 @@ python -m pytest tests/e2e -q
 ```
 **Chạy toàn bộ luồng tự động bằng một lệnh**: `./scripts/e2e.sh` (Windows: `.\scripts\e2e.ps1`). Script dựng 3 server với DB mới rồi chạy lần lượt: unit/API → e2e trình duyệt → test tấn công vòng 1 → QA vòng 2 → tổng kết pipeline.
 
-Kết quả: **258 test**: 40 unit/API/nhà cung cấp LLM, 43 Money Map / Sổ dòng tiền / Phí đã trả / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 101 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 6 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
+Kết quả: **281 test**: 40 unit/API/nhà cung cấp LLM, 43 Money Map / Dòng tiền / Phí đã trả / Lịch / Hỏi TrueNet / biểu phí (`tests/test_money_map.py`), 121 tấn công vòng 3 (`tests/test_round3_adversarial.py`), 31 tấn công vòng 1, 37 QA vòng 2, 9 e2e. Stress maker-checker (`tests/stress_workflow.py`) cho **0 vi phạm**.
 
 ```bash
 # Test tấn công (do agent QA độc lập viết; thay đổi dữ liệu nên dùng DB riêng):
@@ -213,7 +213,8 @@ Riêng MCH-018, góp vốn 80 triệu lớn gần gấp 9 lần tiền bán hàn
 | Hỏi TrueNet: bịa số, mã đơn lạ, đơn của cửa hàng khác, gọi tiền đang về là mất, "đã gửi khiếu nại", SĐT, trả lời rỗng đều bị chặn; yêu cầu hoàn tiền giùm thì chỉ hướng dẫn lập đề xuất | `test_ask_verifier_blocks_bad_llm_answers`, `test_ask_narrator_intents_are_verified` |
 | Hỏi TrueNet: cửa hàng khác hoặc RM gọi thì 403; câu hỏi injection bị gắn cờ; bảng sự thật không chứa tên người mua | `test_ask_api_tenant_and_roles`, `test_ask_injection_question_flagged_and_still_safe`, `test_ask_good_llm_answer_passes_and_prompt_is_scoped` |
 | AI ghi sai ngày (kể cả ngày có thật nhưng của đơn khác) | `test_ask_verifier_blocks_wrong_dates`, `test_case_verifier_blocks_wrong_dates_and_narrator_always_passes` |
-| Sổ dòng tiền khớp tổng 40 cửa hàng; RM không bao giờ thấy từng giao dịch; phiếu AI ghi đúng cái đã gửi | `tests/test_money_map.py` |
+| Bảng Dòng tiền khớp tổng 40 cửa hàng; RM không bao giờ thấy từng giao dịch; phiếu AI ghi đúng cái đã gửi | `tests/test_money_map.py` |
+| Thẻ số liệu của Hỏi TrueNet lấy từ engine: AI trả gì cũng không đổi được thẻ, không lộ đơn cửa hàng khác, tổng khớp engine | `test_r3_blocks_only_own_orders_and_do_not_change_with_llm`, `test_r3_blocks_match_engine_totals`, `test_r3_blocks_refuse_other_store_and_execution` |
 | Điểm gãy biểu phí: phí vượt lẻ không che được điểm gãy; nhiễu làm tròn không gây báo giả; 1 quan sát chưa đủ kết luận | `test_change_point_algorithm`, `test_fee_changes_match_contract_for_all_merchants` |
 | Đồng ý: cấp, xem, thu hồi | `test_consent_gates_passport`, `test_passport_requires_consent` |
 | PII người mua không xuất hiện trong API | `test_no_buyer_pii_in_responses` |
@@ -240,3 +241,5 @@ Riêng MCH-018, góp vốn 80 triệu lớn gần gấp 9 lần tiền bán hàn
 
 - `docs/submission/TrueNet_Project_Overview.pptx`: Project Overview (10 slide, có CapEx/OpEx/ROI 3 kịch bản)
 - `docs/submission/TrueNet_BRD.docx` (kèm bản PDF): Business Requirements Document
+
+**Tài nguyên bên ngoài trong giao diện:** phông Manrope (SIL Open Font License 1.1). Ảnh màn đăng nhập "Shops in Old Quarter Hanoi" của Arabsalam, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), Wikimedia Commons. Hình cửa hàng, chứng từ và biểu tượng kênh do nhóm tự vẽ bằng SVG, không dùng logo của bên thứ ba.
